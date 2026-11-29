@@ -1,0 +1,91 @@
+[
+ {
+  "label": "baseline (nothing of ours running)",
+  "samples": 6,
+  "gpu": 34.5,
+  "procs": {
+   "WindowServer": {
+    "cpu": 38.8,
+    "power": 40.6
+   }
+  }
+ },
+ {
+  "spanSeconds": 300,
+  "label": "preview clip (app today: sw HEVC decode + libx264)",
+  "wall": 61.8,
+  "user": 198.73,
+  "sys": 4.11,
+  "maxRssMB": 381,
+  "cpuSeconds": 202.8,
+  "samples": 33,
+  "gpu": 28.1,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 260.6,
+    "power": 260.6
+   }
+  }
+ },
+ {
+  "spanSeconds": 300,
+  "label": "preview clip: hw decode + libx264",
+  "wall": 43.57,
+  "user": 85.21,
+  "sys": 3.62,
+  "maxRssMB": 431,
+  "cpuSeconds": 88.8,
+  "samples": 24,
+  "gpu": 28.4,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 160.8,
+    "power": 160.8
+   }
+  }
+ },
+ {
+  "spanSeconds": 300,
+  "label": "preview clip: hw decode + hw encode (h264_videotoolbox)",
+  "wall": 43.41,
+  "user": 54.93,
+  "sys": 1.96,
+  "maxRssMB": 273,
+  "cpuSeconds": 56.9,
+  "samples": 24,
+  "gpu": 29.5,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 105.1,
+    "power": 105.1
+   }
+  }
+ },
+ {
+  "label": "audio decode 1 h (audio.rs, waveform; transcription does it again)",
+  "wall": 4.97,
+  "user": 2.24,
+  "sys": 1.19,
+  "maxRssMB": 32,
+  "cpuSeconds": 3.4,
+  "samples": 3,
+  "gpu": 29.7,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 35.8,
+    "power": 35.8
+   }
+  }
+ },
+ {
+  "label": "thumbnail (store/thumb.rs)",
+  "wall": 0.33,
+  "user": 1.12,
+  "sys": 0.11,
+  "maxRssMB": 416,
+  "cpuSeconds": 1.2,
+  "samples": 1,
+  "gpu": 32,
+  "procs": {}
+ }
+]
