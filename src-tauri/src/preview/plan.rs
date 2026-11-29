@@ -112,7 +112,7 @@ pub fn clip_name(span: &Span, size: (u32, u32), enc: Encoder) -> String {
 /// The preview's name: the same edit (the same clips in the same order) is joined once.
 pub fn preview_name(spans: &[Span], size: (u32, u32), enc: Encoder) -> String {
     let clips: Vec<String> = spans.iter().map(|x| clip_name(x, size, enc)).collect();
-    format!("preview-{}.mp4", hex(clips))
+    format!("preview-{}.mov", hex(clips))
 }
 
 pub const QUIET: [&str; 5] = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"];
@@ -197,7 +197,10 @@ pub fn cut_sound(cuts: &[Cut], fade: f64) -> String {
     g + &format!("{all}concat=n={}:v=0:a=1[a]", cuts.len())
 }
 
-/// The join: the clips' picture copied as is (no re-encode), the sound from `graph_file`, into `out`.
+/// The join: the clips' picture copied as is, the sound from `graph_file` kept as PCM in a QuickTime file (WebKit
+/// plays it). No encoder runs: AAC cost the join ~1.1 of its 1.3 CPU-s on every edit, and the sound comes out of the
+/// same graph, so it is in step to the sample as before (updates/2026-11-29 ENERGY - OPEN/measure/join-sound.js).
+/// The price is size: ~11.5 MB per minute kept, at most KEEP previews on disk, cleared when the app starts.
 pub fn join_args(list: &Path, spans: &[Span], graph_file: &Path, out: &Path) -> Vec<String> {
     let mut a: Vec<String> = QUIET.map(String::from).to_vec();
     a.extend(["-f", "concat", "-safe", "0", "-i"].map(String::from));
@@ -206,7 +209,7 @@ pub fn join_args(list: &Path, spans: &[Span], graph_file: &Path, out: &Path) -> 
         a.extend(["-i".into(), src.display().to_string()]);
     }
     a.extend(["-filter_complex_script".into(), graph_file.display().to_string()]);
-    a.extend(["-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-f", "mp4"].map(String::from));
+    a.extend(["-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "pcm_s16le", "-movflags", "+faststart", "-f", "mov"].map(String::from));
     a.push(out.display().to_string());
     a
 }
@@ -275,7 +278,9 @@ mod tests {
         let spans = [span(1, "/a.mov", 0.0, 1.0), span(1, "/a.mov", 2.0, 3.0)];
         let s = join_args(Path::new("/c/l.txt"), &spans, Path::new("/c/g.txt"), Path::new("/c/p.mp4")).join(" ");
         assert!(s.contains("-f concat -safe 0 -i /c/l.txt -i /a.mov -filter_complex_script /c/g.txt"), "{s}");
-        assert!(s.contains("-c:v copy"), "{s}");
+        assert!(s.contains("-c:v copy -c:a pcm_s16le"), "the sound is not encoded: {s}");
+        assert!(s.ends_with("-f mov /c/p.mp4") && !s.contains("aac"), "{s}");
+        assert!(preview_name(&spans, (640, 360), Encoder::Hardware).ends_with(".mov"));
         assert_eq!(concat_list(&[PathBuf::from("/c/it's.mp4")]), "file '/c/it'\\''s.mp4'\n");
     }
 }

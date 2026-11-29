@@ -1,0 +1,34 @@
+[
+ {
+  "label": "a: today, sound re-encoded to AAC",
+  "cpu": 1.3,
+  "wall": 1.23,
+  "want": 127.1,
+  "picture": 127.06,
+  "sound": 127.08
+ },
+ {
+  "label": "b: same graph, sound as PCM in a .mov",
+  "cpu": 0.22,
+  "wall": 0.16,
+  "want": 127.1,
+  "picture": 127.06,
+  "sound": 127.09
+ },
+ {
+  "label": "b0: picture only (the copy alone)",
+  "cpu": 0.05,
+  "wall": 0.04,
+  "want": 127.1,
+  "picture": 127.06,
+  "sound": null
+ },
+ {
+  "label": "c: join copies picture and sound",
+  "cpu": 0.1,
+  "wall": 0.09,
+  "want": 127.1,
+  "picture": 127.1,
+  "sound": 127.09
+ }
+]
