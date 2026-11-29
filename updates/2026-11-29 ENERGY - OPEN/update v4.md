@@ -24,6 +24,21 @@ Playback, cut skipping and export must behave exactly as before: no playhead fre
 ## Decisions
 - Fix 1 keys on the kept spans, not on "no cut objects": a cut that removes nothing (outside the part) is no cut.
 - A swapped sound with no cut needs no preview either: `playOf` already plays the swap's file.
+- Phase 3 (spike, `measure/results-join-sound.json`, 198 s clip, 3 cuts, want 127.1 s):
+  | join variant | CPU-s | picture s | sound s |
+  |---|---|---|---|
+  | today: picture copy + sound to AAC | 1.30 | 127.06 | 127.08 |
+  | picture copy + sound as PCM in .mov | **0.22** | 127.06 | 127.09 |
+  | picture copy alone (floor) | 0.05 | 127.06 | — |
+  | AAC per clip + copy join | 0.10 | 127.06 | 127.08 |
+  Picked **PCM in .mov**: the same filter graph as today (so the same sync), only the encoder changes. The per-clip
+  AAC variant is cheaper on paper but adds an AAC encode to every clip render and joins AAC at its 1024-sample
+  frames, with encoder priming at each boundary: a sync risk at every cut. Rejected.
+- Cost of PCM: ~11.5 MB of disk per kept minute; the cache keeps 2 previews and is cleared on app start.
 
 ## Status
-- Phase 1 done.
+- Phases 1–4 done: `7470dd8` (no preview without a cut), `8c2bc57` (PCM join). UI and Rust tests pass, incl. the
+  real-ffmpeg lengths test.
+- Phase 5: findings.md updated, app built and installed.
+- Not checked by an automated test: the app's WebView playing a PCM-in-mov preview (AVFoundation plays lpcm in mov
+  natively).

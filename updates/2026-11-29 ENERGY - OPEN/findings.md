@@ -104,6 +104,13 @@ What's left: the first preview from the source (40 %) and the proxy (36 %) — b
 rendering a preview while there are no cuts (play the source) saves ~43; the join re-encodes all the sound each cut
 (half of the cuts' 24).
 
+## v4 shipped: no preview without a cut, sound joined as PCM (estimate from measured parts)
+- **No first preview on load:** one video with no cuts plays its proxy or source as it is: −42.8 CPU-s.
+- **Join:** sound kept as PCM in a .mov instead of AAC: 1.30 → 0.22 CPU-s per join (−83 %, `measure/join-sound.js`),
+  same lengths to the frame. The session's ~12 CPU-s of join sound → ~2.
+- **Session: 107 → ~54 CPU-s** (estimate: measured steps summed, session not re-run). What's left is mostly the proxy
+  (38, once per video) and the cut re-renders.
+
 The 1 h run (`scenario.js`, stopped as too slow) got through import + open: 3,271 CPU-s for an hour of 4K with
 everything at once (proxy 1,206, first preview from source 1,286, words 772, waveform 6, thumbnail 1).
 
