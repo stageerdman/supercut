@@ -24,6 +24,7 @@ mod recognizer;
 mod report;
 mod pieces;
 mod preview;
+mod proxy;
 mod rules;
 mod speech;
 mod store;

@@ -85,7 +85,7 @@ pub enum Encoder {
 
 impl Encoder {
     /// Before `-i`: who decodes the source (VideoToolbox falls back to software by itself for a codec it lacks).
-    fn decode(self) -> &'static [&'static str] {
+    pub(crate) fn decode(self) -> &'static [&'static str] {
         match self {
             Self::Hardware => &["-hwaccel", "videotoolbox"],
             Self::Software => &[],
@@ -93,7 +93,7 @@ impl Encoder {
     }
 
     /// After the filters: who encodes the clip, with a keyframe every second either way.
-    fn encode(self) -> &'static [&'static str] {
+    pub(crate) fn encode(self) -> &'static [&'static str] {
         match self {
             // A fixed rate: plenty for a review copy of at most 720p, never exported.
             Self::Hardware => &["-c:v", "h264_videotoolbox", "-b:v", "3M", "-g", "30"],
