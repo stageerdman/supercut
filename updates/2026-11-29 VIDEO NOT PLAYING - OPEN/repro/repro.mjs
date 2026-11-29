@@ -23,13 +23,32 @@ const FREEZE = 500; // ms: a picture standing still this long while playing is a
 // The user's project: a cut at the very start, a short one, a long one.
 const CUTS = [[0, 10.248], [18.809, 21.43], [30.321, 88.833]].map(([s, e]) => ({ part: 1, s, e, by: 'you' }));
 
+// SILENT: test media never carries sound. The made source has a silent audio track (anullsrc: all zeros, so the
+// player's audio paths run the same); a video of yours (SRC) is copied with its sound replaced by silence. The page
+// also mutes every media element (page.html, SILENCE GUARD) and the run stops at once if any is not silent.
 function madeSource() {
-  const file = join(media, 'source.mov');
+  const file = join(media, 'source-silent.mov');
   if (existsSync(file)) return file;
   mkdirSync(media, { recursive: true });
-  execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440',
+  execFileSync(ff, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=30', '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo',
     '-t', '200', '-c:v', 'libx264', '-preset', 'veryfast', '-g', '600', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', file]);
   return file;
+}
+
+function silenced(file) {
+  const out = join(media, `silent-${basename(file)}`);
+  if (existsSync(out)) return out;
+  mkdirSync(media, { recursive: true });
+  execFileSync(ff, ['-y', '-loglevel', 'error', '-i', file, '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo', '-map', '0:v:0', '-map', '1:a:0',
+    '-c:v', 'copy', '-c:a', 'aac', '-shortest', out]);
+  return out;
+}
+
+// Is a file's sound all silence? (ffmpeg volumedetect: max_volume -91 dB is digital silence.)
+function isSilent(file) {
+  const text = spawnSync(ff, ['-hide_banner', '-i', file, '-map', '0:a?', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;
+  const max = /max_volume: (-?[\d.]+|-inf) dB/.exec(text);
+  return !max || max[1] === '-inf' || Number(max[1]) <= -90;
 }
 
 function probe(file) {
@@ -110,13 +129,16 @@ function report(name, samples) {
   return pass;
 }
 
-const src = process.env.SRC || madeSource();
+const src = process.env.SRC ? silenced(process.env.SRC) : madeSource();
 const info = probe(src);
 const p = rendered(src, info);
+for (const f of [src, p.file]) if (!isSilent(f)) { console.error(`NOT SILENT, refusing to play: ${f}`); process.exit(2); }
 const port = Number(process.env.PORT || 3277);
 const server = createServer(serve(src, p.file));
 await new Promise((r) => server.listen(port, r));
 const browser = await webkit.launch({ headless: !process.env.HEADED });
+const stop = async (code) => { await browser.close().catch(() => {}); server.close(); process.exit(code); };
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => stop(130));
 let passed = 0, total = 0;
 for (const sc of SCENARIOS.filter((s) => !process.env.ONLY || s.name.includes(process.env.ONLY))) {
   for (let r = 0; r < RUNS; r++) {
@@ -125,8 +147,13 @@ for (const sc of SCENARIOS.filter((s) => !process.env.ONLY || s.name.includes(pr
     const q = new URLSearchParams({ cuts: JSON.stringify(CUTS), map: JSON.stringify(p.map), duration: String(info.duration) });
     await page.goto(`http://localhost:${port}/page.html?${q}`);
     await page.waitForFunction(() => window.ready);
+    const before = await page.evaluate(() => window.loud());
+    if (before.length) { console.error(`NOT SILENT before play: ${before}`); await stop(2); }
     total++;
-    if (report(sc.name, await page.evaluate((steps) => window.run(steps), sc.steps))) passed++;
+    const samples = await page.evaluate((steps) => window.run(steps), sc.steps);
+    const loud = samples.filter((s) => s.loud.length);
+    if (loud.length) { console.error(`NOT SILENT while playing (${loud.length} frames): ${loud[0].loud}`); await stop(2); }
+    if (report(sc.name, samples)) passed++;
     await page.close();
   }
 }

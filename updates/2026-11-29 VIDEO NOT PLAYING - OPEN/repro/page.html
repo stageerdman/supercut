@@ -5,6 +5,28 @@
 <button id="play">▶</button>
 <script>
   window.__TAURI__ = { core: { convertFileSrc: (p) => p } };
+  // SILENCE GUARD — nothing here may ever make a sound on the Mac. Every <video>/<audio> is really muted at volume 0,
+  // whatever the player sets: the player's own muted/volume are kept aside (so it behaves the same) and the element
+  // itself stays silent. Web Audio is switched off. window.loud() lists any element that is not silent (must be []).
+  (() => {
+    const P = HTMLMediaElement.prototype;
+    const m = Object.getOwnPropertyDescriptor(P, 'muted'), v = Object.getOwnPropertyDescriptor(P, 'volume');
+    const wanted = new WeakMap();
+    const hush = (el) => { m.set.call(el, true); v.set.call(el, 0); };
+    const want = (el) => { if (!wanted.has(el)) wanted.set(el, { muted: m.get.call(el), volume: v.get.call(el) }); hush(el); return wanted.get(el); };
+    Object.defineProperty(P, 'muted', { configurable: true, get() { return want(this).muted; }, set(x) { want(this).muted = !!x; hush(this); } });
+    Object.defineProperty(P, 'volume', { configurable: true, get() { return want(this).volume; }, set(x) { want(this).volume = x; hush(this); } });
+    const play = P.play;
+    P.play = function () { hush(this); return play.call(this); };
+    const all = () => [...document.querySelectorAll('video,audio')];
+    all().forEach(want);
+    new MutationObserver(() => all().forEach(want)).observe(document, { childList: true, subtree: true });
+    document.addEventListener('play', (e) => hush(e.target), true);
+    document.addEventListener('volumechange', (e) => { if (!m.get.call(e.target) || v.get.call(e.target) !== 0) hush(e.target); }, true);
+    for (const k of ['AudioContext', 'webkitAudioContext', 'OfflineAudioContext']) delete window[k];
+    window.AudioContext = window.webkitAudioContext = undefined;
+    window.loud = () => all().filter((el) => !m.get.call(el) || v.get.call(el) !== 0).map((el) => el.id || el.className || 'media');
+  })();
 </script>
 <script type="module">
   // The real src/ui/player.js on a long source. Every display frame: which video is seen, the source time of the
@@ -40,7 +62,7 @@
   const sample = () => {
     if (!on) return;
     const p = picture();
-    samples.push({ now: performance.now(), k: p.k, pic: p.t, head: player.time, playing: player.playing, marks: marks.splice(0) });
+    samples.push({ now: performance.now(), k: p.k, pic: p.t, head: player.time, playing: player.playing, marks: marks.splice(0), loud: window.loud() });
     requestAnimationFrame(sample);
   };
   const marks = [];

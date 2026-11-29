@@ -203,6 +203,7 @@ export function createPlayer(first, on) {
     const c = cutHere(on.cuts(), part().id, video.currentTime);
     hair = c && c.e - video.currentTime <= TOLERANCE ? c : null;
     // The glide clock runs on: the twin's clock reads a little behind and settles, and the line must not follow it back.
+    shownAt = { i: current, t: video.currentTime }; // the twin's frame is on screen now: the line is there at once
     if (moved) on.onPart(current);
     on.onTime(current, video.currentTime);
   }
