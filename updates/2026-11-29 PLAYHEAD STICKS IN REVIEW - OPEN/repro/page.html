@@ -76,7 +76,9 @@
     samples.push({ now: performance.now(), k: p.k, pic: p.t, head, playing: player.playing, marks: marks.splice(0),
       loud: window.loud(), cutPic: inCut(p.t), cutHead: inCut(head), ended: windowPlay.ended,
       els: els.slice(0, 2).map((e, k) => `${e.currentTime.toFixed(2)}/${last[k]?.toFixed(2)}${e.seeking ? 's' : ''}${e.paused ? 'p' : ''}`).join(' ') });
-    requestAnimationFrame(sample);
+    // Next frame's sample is asked for after this frame's callbacks (a timer runs after the frame), so it runs after
+    // the player's glide (asked for during them) and reads the playhead the frame paints, not the one before it.
+    setTimeout(() => requestAnimationFrame(sample), 0);
   };
   const marks = [];
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));

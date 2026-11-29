@@ -21,6 +21,7 @@ import { twinStep, drift, parked, seekLoss, QUIET, TOLERANCE, SEEK_LAG, SETTLE }
 const EPS = 1e-6;
 export const LEAD = 3; // s: how far ahead of a cut (or a part's end) the twin gets ready (room for two seeks)
 const FRAME_AHEAD = 0.05; // s: the playhead may lead the frame on screen by this (a frame and a bit), no more
+const FRESH = 0.15; // s: a playing video's last shown frame is this close to its clock, or its picture is stuck
 const STANDBY =['absolute', 'opacity-0', 'pointer-events-none'];
 
 /**
@@ -153,8 +154,11 @@ export function createPlayer(first, on) {
       startTwin();
       return true;
     }
-    return !twin.paused && Math.abs(drift(cue.at, cue.t, video.currentTime, twin.currentTime)) <= TOLERANCE;
+    // In step by its clock, and its picture with it: a twin whose decoder froze runs its clock on over a still frame
+    // (seen in WebKit: clock 126.9, frame 126.47, inside the cut, for 3 s); swapped in, that frame is what you'd see.
+    return !twin.paused && moving(twin) && Math.abs(drift(cue.at, cue.t, video.currentTime, twin.currentTime)) <= TOLERANCE;
   }
+  const moving = (n) => { const f = frameOf.get(n); return f === undefined || Math.abs(n.currentTime - f) <= FRESH; };
 
   function startTwin() {
     twin.playbackRate = video.playbackRate; // set now: changing it while playing stalls the picture
@@ -218,27 +222,44 @@ export function createPlayer(first, on) {
     dest ? jump(dest) : video.pause();
   }
 
-  // One loop at a time: each play starts a new one and the old one (maybe waiting on the other video) lapses.
+  // Each video's last shown frame (its mediaTime), kept for both, always: the one you see is the one the playhead
+  // follows, and after a swap that is the twin, whose frame must be known too (it may have frozen while hidden).
+  // One frame-callback chain per video, for good; the shown one's also runs tick (a paused video presents no frames,
+  // so this costs nothing while still).
+  const frameOf = new Map();
+  const frames = (n) => typeof n.requestVideoFrameCallback === 'function';
+  for (const n of preview ? [...elements, preview.element] : elements) {
+    if (!frames(n)) continue;
+    const cb = (_, m) => {
+      if (m && typeof m.mediaTime === 'number') frameOf.set(n, m.mediaTime);
+      n.requestVideoFrameCallback(cb);
+      if (n === video && !video.paused) tick();
+    };
+    n.requestVideoFrameCallback(cb);
+  }
+  // Without frame callbacks: one rAF loop at a time (each play starts a new one, the old one lapses).
   let run = 0;
   const loop = (r = ++run) => {
     if (r !== run || video.paused) return;
     tick();
-    const n = video;
-    const again = (_, m) => {
-      if (m && typeof m.mediaTime === 'number') seen = { n, t: m.mediaTime };
-      loop(r);
-    };
-    typeof n.requestVideoFrameCallback === 'function' ? n.requestVideoFrameCallback(again) : requestAnimationFrame(again);
+    if (!frames(video)) requestAnimationFrame(() => loop(r));
   };
 
-  // The frame on screen ({ n: video, t: its time }). After a seek lands WebKit's clock runs on while the decoder still
-  // catches up from a far keyframe (long in screen recordings): the picture holds, currentTime doesn't. The playhead
-  // follows the picture, so it holds too. While a seek is under way it shows where the seek goes (you clicked there).
-  let seen = null;
+  // The playhead follows the frame on screen. After a seek lands WebKit's clock runs on while the decoder still
+  // catches up from a far keyframe (long in screen recordings): the picture holds, currentTime doesn't, so the
+  // playhead holds too. While your seek is under way it shows where it goes (you clicked there); while our jump over a
+  // cut is, the frame before the cut (the line goes over the cut when the picture does).
   const pictureTime = () => {
-    const t = video.currentTime;
-    if (video.seeking || !seen || seen.n !== video) return t;
-    return Math.min(t, seen.t + FRAME_AHEAD);
+    const t = video.currentTime, f = frameOf.get(video);
+    if (f === undefined || (video.seeking && !selfSeek)) return t;
+    return Math.min(t, f + FRAME_AHEAD);
+  };
+  // The preview's too: under load its picture can stand still for seconds while its clock runs on. Until its first
+  // frame at the start spot (it is hidden till then) the line stays at that spot (the clock, not an older frame).
+  const previewPicture = () => {
+    const pv = preview.element, t = pv.currentTime, f = frameOf.get(pv);
+    if (f === undefined || pv.seeking || pv.classList?.contains('opacity-0')) return t;
+    return Math.min(t, f + FRAME_AHEAD);
   };
 
   // The playhead moves every display frame while playing, on a smooth clock (not on timeupdate's 4×/s steps).
@@ -247,7 +268,7 @@ export function createPlayer(first, on) {
   function glide() {
     frameReq = 0;
     if (!playing()) return;
-    if (preview?.shown) previewAt(glideClock.read(preview.element.currentTime, performance.now(), { rate: preview.element.playbackRate, key: 'preview' }));
+    if (preview?.shown) previewAt(glideClock.read(previewPicture(), performance.now(), { rate: preview.element.playbackRate, key: 'preview' }));
     else shownAt = { i: current, t: glideClock.read(pictureTime(), performance.now(), { rate: video.playbackRate, key: current }) };
     on.onFrame?.(shownAt.i, shownAt.t);
     frameReq = requestAnimationFrame(glide);
@@ -280,15 +301,23 @@ export function createPlayer(first, on) {
     if (!part()) return video.play();
     const t = video.currentTime, dest = startAt(current, t);
     if (!dest) return;
+    if (viaPreview(dest)) return;
+    return dest.i === current && dest.t === t ? video.play() : show(dest.i, dest.t, true);
+  }
+
+  /** Play `dest` in the preview if it is ready and has that spot (true), from the source not playing on. */
+  function viaPreview(dest) {
     const p = on.preview?.(), id = on.parts()[dest.i]?.id;
-    const T = p && id !== undefined ? preview.editTime(p, id, dest.t) : null;
-    if (T === null) return dest.i === current && dest.t === t ? video.play() : show(dest.i, dest.t, true);
+    const T = preview && p && id !== undefined ? preview.editTime(p, id, dest.t) : null;
+    if (T === null) return false;
     idle();
     if (twin && !twin.paused) twin.pause();
+    if (!video.paused) video.pause();
     // Until the preview's first frame the source's is seen: from inside a cut, show the far side, not the cut.
-    if (dest.i !== current || dest.t !== t) show(dest.i, dest.t);
+    if (dest.i !== current || Math.abs(dest.t - video.currentTime) > EPS) show(dest.i, dest.t);
     shownAt = { i: dest.i, t: dest.t };
     preview.start(p, T, video);
+    return true;
   }
 
   /** Back from the preview to the source at the same spot; `play` keeps playing there. */
@@ -318,11 +347,10 @@ export function createPlayer(first, on) {
     on.onPart(current);
   }, durationOf);
   listen('timeupdate', () => on.onTime(current, time()));
-  listen('seeking', () => { seen = null; });
   listen('seeked', () => {
     // The frame on screen is now the one it landed on, until the next is shown: WebKit's clock runs on from here
     // before the decoder has another frame, and that first one may be a second away on a far-keyframe file.
-    seen = { n: video, t: video.currentTime };
+    frameOf.set(video, video.currentTime);
     if (!selfSeek) {
       hair = null;
       glideClock.reset(); // your seek: the line goes straight there (a skipped cut is a jump forward it takes anyway)
@@ -360,6 +388,9 @@ export function createPlayer(first, on) {
     }
     if (preview?.shown) leave(false);
     if (!dest) return show(i, at); // all cut from there: go there, paused
+    // Played from there (a review window starts so): in the preview when it has the spot. Its keyframes are a second
+    // apart; the source's may be 20 s, and a far seek on it while playing stalls the picture under load (0.4-2 s).
+    if (play && viaPreview(dest)) return;
     show(dest.i, dest.t, play);
   }
 
