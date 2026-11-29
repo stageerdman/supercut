@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+<body style="margin:0;background:#000">
+<div style="position:relative;width:960px;height:540px"><video id="player" style="width:960px;height:540px" playsinline></video></div>
+<button id="play">▶</button>
+<script>
+  window.__TAURI__ = { core: { convertFileSrc: (p) => p } };
+</script>
+<script type="module">
+  // The real src/ui/player.js on a long source. Every display frame: which video is seen, the source time of the
+  // picture it shows (the preview's mapped back through the edit map), and the playhead (player.current/time).
+  const q = new URLSearchParams(location.search);
+  const { createPlayer } = await import('/src/ui/player.js');
+  const { fromEdit } = await import('/src/ui/edit-map.js');
+  const cuts = JSON.parse(q.get('cuts'));
+  const parts = [{ id: 1, path: '/source', name: 'a', duration: Number(q.get('duration')) }];
+  const preview = { key: 'k', file: '/preview', map: JSON.parse(q.get('map')) };
+  window.pvOn = false;
+  const first = document.getElementById('player');
+  const player = createPlayer(first, {
+    parts: () => parts, cuts: () => cuts, onTime() {}, onPart() {}, onError: (n) => console.log('error', n),
+    preview: () => (window.pvOn ? preview : null),
+  });
+  window.player = player;
+  const els = [...document.querySelectorAll('video')]; // source, twin, preview
+  const pv = els[2];
+  const last = els.map(() => null); // last presented mediaTime per video
+  els.forEach((el, k) => {
+    const cb = (now, m) => { last[k] = m.mediaTime; el.requestVideoFrameCallback(cb); };
+    el.requestVideoFrameCallback(cb);
+  });
+  const onTop = () => !pv.classList.contains('opacity-0');
+  const picture = () => {
+    if (onTop()) { const T = last[2]; return { k: 2, t: T === null ? null : fromEdit(preview.map, T).t }; }
+    const k = els.indexOf(player.element);
+    return { k, t: last[k] };
+  };
+  const samples = [];
+  let on = false;
+  const sample = () => {
+    if (!on) return;
+    const p = picture();
+    samples.push({ now: performance.now(), k: p.k, pic: p.t, head: player.time, playing: player.playing, marks: marks.splice(0) });
+    requestAnimationFrame(sample);
+  };
+  const marks = [];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const loaded = () => new Promise((r) => (first.readyState >= 2 ? r() : first.addEventListener('loadeddata', r, { once: true })));
+  // Each step: ['show', t, play] | ['play'] | ['pause'] | ['wait', ms] | ['loaded'] | ['preview', on]
+  window.run = async (steps) => {
+    on = true;
+    requestAnimationFrame(sample);
+    for (const [op, a, b] of steps) {
+      if (op !== 'wait' && op !== 'loaded') marks.push(`${op}${a !== undefined ? ' ' + a : ''}${b ? ' play' : ''}`);
+      if (op === 'show') player.show(0, a, !!b);
+      else if (op === 'play') player.play();
+      else if (op === 'pause') player.pause();
+      else if (op === 'wait') await wait(a);
+      else if (op === 'loaded') await loaded();
+      else if (op === 'preview') window.pvOn = !!a;
+    }
+    on = false;
+    player.pause();
+    return samples;
+  };
+  window.ready = true;
+</script>
+</body>
+</html>

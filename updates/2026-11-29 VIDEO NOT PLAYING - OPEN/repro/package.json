@@ -1,0 +1,9 @@
+{
+  "name": "video-not-playing-repro",
+  "private": true,
+  "type": "module",
+  "description": "Reproduces 'the video doesn't play / the playhead jumps' with the real player in WebKit (Playwright).",
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
