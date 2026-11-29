@@ -268,6 +268,8 @@ export function createPlayer(first, on) {
     if (T === null) return dest.i === current && dest.t === t ? video.play() : show(dest.i, dest.t, true);
     idle();
     if (twin && !twin.paused) twin.pause();
+    // Until the preview's first frame the source's is seen: from inside a cut, show the far side, not the cut.
+    if (dest.i !== current || dest.t !== t) show(dest.i, dest.t);
     shownAt = { i: dest.i, t: dest.t };
     preview.start(p, T, video);
   }
@@ -328,6 +330,7 @@ export function createPlayer(first, on) {
 
   /** Go to part `i` at `at`; `play` plays from there (in the preview if it is playing and has that spot). */
   function seek(i, at = 0, play = false) {
+    yours();
     const dest = play ? startAt(i, at) : { i, t: at }; // playing from inside a cut starts past it
     if (preview?.shown && dest) {
       const p = on.parts()[dest.i];
@@ -344,8 +347,17 @@ export function createPlayer(first, on) {
     glideClock.reset(); // your seek: the line goes straight there, back too
   }
 
+  /** A seek of yours, made now: the line goes straight there, back too. Taken here, not at 'seeked': a seek of
+   * ours still landing (a jump over a cut) would claim that one 'seeked' and hold the line ahead of the picture. */
+  function yours() {
+    selfSeek = false;
+    hair = null;
+    glideClock.reset();
+  }
+
   /** Move by `d` seconds, crossing into the neighbouring part when needed. */
   function step(d) {
+    yours();
     const parts = on.parts();
     const t = video.currentTime + d;
     if (t < 0 && current > 0) return show(current - 1, Math.max(0, (parts[current - 1].duration || 0) + t));
