@@ -73,4 +73,4 @@ stops the run if `window.loud()` reports anything.
 - [x] Phase 1 reproduce
 - [x] Phase 2 fix
 - [x] Phase 3 tests
-- [ ] Phase 4 ship
+- [x] Phase 4 ship: 0.1.8 released to magiccut.erdman.xyz (latest.json 0.1.8); /Applications app reinstalled from it
