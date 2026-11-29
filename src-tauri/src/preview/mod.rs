@@ -84,7 +84,7 @@ fn check(spans: &[Span]) -> Result<(), AppError> {
 }
 
 /// One ffmpeg, killed the moment `live` says a newer render began (a 4K clip takes minutes: never let it run on).
-fn run(ffmpeg: &Path, args: Vec<String>, what: &str, live: &(dyn Fn() -> bool + Sync)) -> Result<(), AppError> {
+pub(crate) fn run(ffmpeg: &Path, args: Vec<String>, what: &str, live: &(dyn Fn() -> bool + Sync)) -> Result<(), AppError> {
     let out = jobs::run(Command::new(ffmpeg).args(args), live)
         .map_err(|e| AppError::FfmpegStart { ffmpeg: ffmpeg.display().to_string(), why: e.to_string() })?
         .ok_or(AppError::PreviewStale)?;
@@ -95,7 +95,7 @@ fn run(ffmpeg: &Path, args: Vec<String>, what: &str, live: &(dyn Fn() -> bool + 
 }
 
 /// Writes `file` through a temp beside it, so a reader never sees half of it.
-fn render_to(file: &Path, make: impl FnOnce(&Path) -> Result<(), AppError>) -> Result<(), AppError> {
+pub(crate) fn render_to(file: &Path, make: impl FnOnce(&Path) -> Result<(), AppError>) -> Result<(), AppError> {
     let tmp = file.with_extension("tmp.mp4");
     let made = make(&tmp).and_then(|_| std::fs::rename(&tmp, file).map_err(|e| AppError::Preview(format!("{}: {e}", file.display()))));
     if made.is_err() {

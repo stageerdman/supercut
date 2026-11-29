@@ -187,16 +187,28 @@ fn kept_spans(session: &Shared, spans: &[PartSpan]) -> Result<Vec<preview::Span>
     spans.iter().map(|x| Ok(preview::Span { part: x.part, path: p.get(x.part)?.media().to_path_buf(), s: x.s, e: x.e })).collect()
 }
 
+/// The kept spans as the preview reads them: each part's light proxy once made (a swapped part keeps its media:
+/// the proxy carries the camera's sound). Export reads `kept_spans`: the source.
+fn preview_spans(session: &Shared, spans: &[PartSpan], enc: preview::Encoder) -> Result<Vec<preview::Span>, AppError> {
+    let p = &session.lock().unwrap().project;
+    let read = |part: &Part| match part.swap {
+        Some(_) => part.media().to_path_buf(),
+        None => proxy::ready(&proxy::dir(), &part.path, enc).unwrap_or_else(|| part.path.clone()),
+    };
+    spans.iter().map(|x| Ok(preview::Span { part: x.part, path: read(p.get(x.part)?), s: x.s, e: x.e })).collect()
+}
+
 /// The edit's preview (preview/mod.rs): the kept spans, in play order, rendered into one file that plays over every
 /// cut without a seek. A newer call makes an older one stop early (`PreviewStale`: expected, so not logged).
 #[tauri::command]
 async fn preview(session: State<'_, Shared>, spans: Vec<PartSpan>, width: u32, height: u32) -> Result<preview::Preview, AppError> {
-    let spans = kept_spans(&session, &spans)?;
     let t = preview::ticket();
     let trace = format!("preview-{t}");
+    let ff = audio::bundled_ffmpeg();
+    let enc = preview::encoder(&ff, &trace);
+    let spans = preview_spans(&session, &spans, enc)?;
     let made = tauri::async_runtime::spawn_blocking(move || {
-        let ff = audio::bundled_ffmpeg();
-        let made = preview::render(&ff, &preview::dir(), &spans, (width, height), preview::encoder(&ff, &trace), &|| preview::latest(t), &trace);
+        let made = preview::render(&ff, &preview::dir(), &spans, (width, height), enc, &|| preview::latest(t), &trace);
         match &made {
             Err(e) if *e != AppError::PreviewStale => log::error("preview", &trace, e.to_string()),
             _ => {}
@@ -327,6 +339,23 @@ async fn swap_audio(session: State<'_, Shared>, library: State<'_, Library>, id:
 #[tauri::command]
 fn use_camera_audio(session: State<Shared>, id: u32) -> Result<Part, AppError> {
     session.lock().unwrap().project.set_swap(id, None)
+}
+
+/// Part `id`'s light editing copy (proxy/mod.rs), made once per video and kept across launches: what the player
+/// and the preview read instead of the source. A failure leaves playing the source, so the UI shows no banner.
+#[tauri::command]
+async fn proxy(session: State<'_, Shared>, id: u32) -> Result<PathBuf, AppError> {
+    let source = session.lock().unwrap().project.get(id)?.path.clone();
+    let trace = format!("part-{id}");
+    let made = tauri::async_runtime::spawn_blocking(move || {
+        let ff = audio::bundled_ffmpeg();
+        let made = proxy::make(&ff, &proxy::dir(), &source, preview::encoder(&ff, &trace), &trace);
+        if let Err(e) = &made {
+            log::error("proxy", &trace, e.to_string());
+        }
+        made
+    });
+    made.await.map_err(|e| AppError::Proxy(e.to_string()))?
 }
 
 /// The timeline's waveform for one part, from what it plays (its new sound once swapped).
@@ -533,7 +562,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             claude_status, claude_setup, send_debug_report,claude_self_test, auto_cut, get_rules, save_rules, save_learning_log, save_learning_clip,
-            add_video, remove_part, swap_audio, use_camera_audio, transcribe_part, waveform, preview, export_video, export_cancel, export_target, export_reveal,
+            add_video, remove_part, swap_audio, use_camera_audio, transcribe_part, waveform, proxy, preview, export_video, export_cancel, export_target, export_reveal,
             list_projects, new_project, open_project, save_project, close_project, set_locked, delete_project, confirm_delete, sweep_projects,
             ui_log, update_check, update_install, update_restart, token_usage, token_usage_notes
         ])

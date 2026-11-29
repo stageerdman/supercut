@@ -29,6 +29,8 @@ pub enum AppError {
     Preview(String),
     /// A newer edit's preview began: this one is no longer wanted.
     PreviewStale,
+    /// Making a part's light editing copy (proxy/); playing falls back to the original.
+    Proxy(String),
     /// A file that can't be a part's new sound (by its extension).
     NotSound { ext: String },
     NoSound { name: String },
@@ -90,6 +92,7 @@ impl fmt::Display for AppError {
             Self::Learning(why) => write!(f, "Couldn't save Magic's learning log. ({why})"),
             Self::Preview(why) => write!(f, "Couldn't make the smooth preview; playing the original instead. ({why})"),
             Self::PreviewStale => write!(f, "The edit changed before its preview was ready."),
+            Self::Proxy(why) => write!(f, "Couldn't make the light editing copy; playing the original. ({why})"),
             Self::NotSound { ext } => write!(f, ".{ext} files can't be used as sound. Try WAV, M4A or MP3."),
             Self::NoSound { name } => write!(f, "{name} has no sound in it."),
             Self::SoundUnreadable { file, why } => write!(f, "This audio file can't be read. ({file}: {why})"),
