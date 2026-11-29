@@ -27,8 +27,9 @@ export function createPreview(on) {
     size ??= on.size();
     if (!size?.width || !size?.height) return null;
     const spans = keptSpans(parts, on.cuts()).map(({ part, s, e }) => ({ part, s: round(s), e: round(e) }));
+    if (!spans.length || wholePart(spans, parts)) return null;
     // A swapped sound is a new preview too, though no span moved.
-    return spans.length ? { spans, key: JSON.stringify([spans, parts.map(mediaOf)]) } : null;
+    return { spans, key: JSON.stringify([spans, parts.map(mediaOf)]) };
   }
 
   function render() {
@@ -83,3 +84,10 @@ export function createBackoff({ first = 2000, retries = 3 } = {}) {
 }
 
 const round = (x) => Math.round(x * 1000) / 1000;
+
+/**
+ * One video with no cuts (two videos still need a preview: the jump between them is a seek): nothing to cross, so the player plays its proxy or source as it is. Rendering a
+ * copy of the whole video on load would only burn CPU (about 43 CPU-s for a 3 min video).
+ */
+const wholePart = (spans, parts) =>
+  parts.length === 1 && spans.length === 1 && spans[0].s === 0 && spans[0].e === round(parts[0].duration);
