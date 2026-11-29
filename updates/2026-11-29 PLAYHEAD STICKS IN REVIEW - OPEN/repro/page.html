@@ -1,0 +1,128 @@
+<!doctype html>
+<html>
+<body style="margin:0;background:#000">
+<div style="position:relative;width:960px;height:540px"><video id="player" style="width:960px;height:540px" playsinline></video></div>
+<button id="play">▶</button>
+<script>
+  window.__TAURI__ = { core: { convertFileSrc: (p) => p } };
+  // SILENCE GUARD — nothing here may ever make a sound on the Mac. Every <video>/<audio> is really muted at volume 0,
+  // whatever the player sets: the player's own muted/volume are kept aside (so it behaves the same) and the element
+  // itself stays silent. Web Audio is switched off. window.loud() lists any element that is not silent (must be []).
+  (() => {
+    const P = HTMLMediaElement.prototype;
+    const m = Object.getOwnPropertyDescriptor(P, 'muted'), v = Object.getOwnPropertyDescriptor(P, 'volume');
+    const wanted = new WeakMap();
+    const hush = (el) => { m.set.call(el, true); v.set.call(el, 0); };
+    const want = (el) => { if (!wanted.has(el)) wanted.set(el, { muted: m.get.call(el), volume: v.get.call(el) }); hush(el); return wanted.get(el); };
+    Object.defineProperty(P, 'muted', { configurable: true, get() { return want(this).muted; }, set(x) { want(this).muted = !!x; hush(this); } });
+    Object.defineProperty(P, 'volume', { configurable: true, get() { return want(this).volume; }, set(x) { want(this).volume = x; hush(this); } });
+    const play = P.play;
+    P.play = function () { hush(this); return play.call(this); };
+    const all = () => [...document.querySelectorAll('video,audio')];
+    all().forEach(want);
+    new MutationObserver(() => all().forEach(want)).observe(document, { childList: true, subtree: true });
+    document.addEventListener('play', (e) => hush(e.target), true);
+    document.addEventListener('volumechange', (e) => { if (!m.get.call(e.target) || v.get.call(e.target) !== 0) hush(e.target); }, true);
+    for (const k of ['AudioContext', 'webkitAudioContext', 'OfflineAudioContext']) delete window[k];
+    window.AudioContext = window.webkitAudioContext = undefined;
+    window.loud = () => all().filter((el) => !m.get.call(el) || v.get.call(el) !== 0).map((el) => el.id || el.className || 'media');
+  })();
+</script>
+<script type="module">
+  // Cut review on the real src/ui/player.js + src/ui/review-play.js, wired the way src/main.js wires them: the cuts
+  // are live (an edge drag changes them every move, as `live` does), onTime feeds windowPlay.at, a drag pauses the
+  // player first (onDragStart) and seeks to the edge on every move (onSeek -> show(i, t, playing)), release seeks a
+  // second before the join. The preview is used only while it was rendered for the cuts as they are now (preview.js
+  // current(): null while a new one is made). Every display frame: the picture's source time, the playhead, the cuts.
+  const q = new URLSearchParams(location.search);
+  const { createPlayer } = await import('/src/ui/player.js');
+  const { createWindowPlay } = await import('/src/ui/review-play.js');
+  const { fromEdit } = await import('/src/ui/edit-map.js');
+  const { editedTime } = await import('/src/ui/playback.js');
+  const renderedFor = q.get('cuts');
+  let cuts = JSON.parse(renderedFor);
+  const parts = [{ id: 1, path: '/source', name: 'a', duration: Number(q.get('duration')) }];
+  const preview = { key: 'k', file: '/preview', map: JSON.parse(q.get('map')) };
+  window.pvOn = false;
+  const first = document.getElementById('player');
+  let windowPlay = null;
+  const player = createPlayer(first, {
+    parts: () => parts, cuts: () => cuts, onPart() {}, onError: (n) => console.log('error', n),
+    onTime: (i, t) => windowPlay?.at(i, t),
+    preview: () => (window.pvOn && JSON.stringify(cuts) === renderedFor ? preview : null),
+  });
+  windowPlay = createWindowPlay(player, { parts: () => parts, cuts: () => cuts });
+  window.player = player;
+  const els = [...document.querySelectorAll('video')]; // source, twin, preview
+  const pv = els[2];
+  const last = els.map(() => null); // last presented mediaTime per video
+  els.forEach((el, k) => {
+    const cb = (now, m) => { last[k] = m.mediaTime; el.requestVideoFrameCallback(cb); };
+    el.requestVideoFrameCallback(cb);
+  });
+  const onTop = () => !pv.classList.contains('opacity-0');
+  const picture = () => {
+    if (onTop()) { const T = last[2]; return { k: 2, t: T === null ? null : fromEdit(preview.map, T).t }; }
+    const k = els.indexOf(player.element);
+    return { k, t: last[k] };
+  };
+  // Inside a cut (past its first 0.15 s, which a skip may take to land, and short of its end)?
+  const inCut = (t) => t !== null && cuts.some((c) => c.s + 0.15 < t && t < c.e - 0.05);
+  const samples = [];
+  let on = false;
+  const sample = () => {
+    if (!on) return;
+    const p = picture(), head = player.time;
+    samples.push({ now: performance.now(), k: p.k, pic: p.t, head, playing: player.playing, marks: marks.splice(0),
+      loud: window.loud(), cutPic: inCut(p.t), cutHead: inCut(head), ended: windowPlay.ended });
+    requestAnimationFrame(sample);
+  };
+  const marks = [];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+  const loaded = () => new Promise((r) => (first.readyState >= 2 ? r() : first.addEventListener('loadeddata', r, { once: true })));
+  // A stop's window as review-session makes it: from `pad` s before the cut to `pad` s of kept time after it.
+  const windowOf = (c, pad = 3) => {
+    const s = Math.max(0, c.s - pad), from = editedTime(parts, cuts, 0, s);
+    return { from, to: from + Math.min(pad, c.s - s) + pad, spans: [{ part: 1, s, e: c.s }, { part: 1, s: c.e, e: c.e + pad }] };
+  };
+  // An edge drag like timeline.js: press (pause), `n` moves over `ms` (each: live cuts, seek to the edge), release
+  // (commit, seek a second before the join). side 's' | 'e'.
+  async function drag(ci, side, to, ms) {
+    player.pause(); // onDragStart
+    const c0 = cuts[ci], from = c0[side], n = Math.max(1, Math.round(ms / 16));
+    for (let k = 1; k <= n; k++) {
+      const t = from + ((to - from) * k) / n;
+      cuts = cuts.map((c, j) => (j === ci ? { ...c, [side]: t } : c)); // onLive
+      player.show(0, t, player.playing); // onSeek -> seekTo
+      await frame();
+    }
+    player.show(0, Math.max(0, cuts[ci].s - 1), player.playing); // release: a second before the join
+  }
+  // Each step: ['show', t, play] | ['play'] | ['pause'] | ['wait', ms] | ['loaded'] | ['preview', on]
+  //   | ['review', cutIndex] (play that stop's window) | ['toggle'] (Space in review) | ['drag', cut, side, to, ms]
+  //   | ['busy', ms] (a CPU-heavy ffmpeg render in the background, like the preview render after an edit)
+  window.run = async (steps) => {
+    on = true;
+    requestAnimationFrame(sample);
+    for (const [op, a, b, c, d] of steps) {
+      if (op !== 'wait' && op !== 'loaded') marks.push([op, a, b, c].filter((x) => x !== undefined).join(' '));
+      if (op === 'show') player.show(0, a, !!b);
+      else if (op === 'play') player.play();
+      else if (op === 'pause') player.pause();
+      else if (op === 'wait') await wait(a);
+      else if (op === 'loaded') await loaded();
+      else if (op === 'preview') window.pvOn = !!a;
+      else if (op === 'review') windowPlay.play(windowOf(cuts[a]));
+      else if (op === 'toggle') windowPlay.toggle();
+      else if (op === 'drag') await drag(a, b, c, d);
+      else if (op === 'busy') window.busy(a);
+    }
+    on = false;
+    player.pause();
+    return samples;
+  };
+  window.ready = true;
+</script>
+</body>
+</html>

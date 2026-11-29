@@ -1,0 +1,9 @@
+{
+  "name": "playhead-sticks-in-review-repro",
+  "private": true,
+  "type": "module",
+  "description": "Reproduces 'the playhead sticks and cuts get ignored in cut review' with the real player in WebKit (Playwright).",
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
