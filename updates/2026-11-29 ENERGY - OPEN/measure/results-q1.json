@@ -1,0 +1,68 @@
+[
+ {
+  "label": "300 s clip, sw",
+  "jobs": 1,
+  "wall": 79.1,
+  "cpuSeconds": 230.1,
+  "samples": 42,
+  "gpu": 62.7,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 242,
+    "power": 242
+   }
+  }
+ },
+ {
+  "label": "300 s clip, hw",
+  "jobs": 1,
+  "wall": 44.3,
+  "cpuSeconds": 55.3,
+  "samples": 24,
+  "gpu": 63.4,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 103.7,
+    "power": 103.7
+   }
+  }
+ },
+ {
+  "label": "8 clips at once, sw",
+  "jobs": 8,
+  "wall": 66.9,
+  "cpuSeconds": 318.3,
+  "samples": 28,
+  "gpu": 64,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 291.9,
+    "power": 291.9
+   }
+  }
+ },
+ {
+  "label": "8 clips at once, hw",
+  "jobs": 8,
+  "wall": 30.3,
+  "cpuSeconds": 106.5,
+  "samples": 11,
+  "gpu": 55.2,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 175.3,
+    "power": 175.3
+   }
+  }
+ },
+ {
+  "label": "quality",
+  "framesSw": 9000,
+  "framesHw": 9000,
+  "ssimHwVsSw": 0.995029,
+  "sizeMB": {
+   "sw": 24.4,
+   "hw": 111.4
+  }
+ }
+]

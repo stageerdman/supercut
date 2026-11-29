@@ -45,6 +45,22 @@ a relaunch (key it by source + span, which it already is) instead of being clear
 **Transcription** could move to the Neural Engine/GPU (ONNX Runtime CoreML execution provider; `parakeet.rs load`
 uses the default CPU provider), but at 375 CPU-s per hour it is the second-order item.
 
+## Q1 shipped: measured
+The preview now renders on VideoToolbox (`preview/plan.rs` `Encoder::Hardware`, probed once per run, libx264 as the
+fallback). Measured with `measure/q1.js` (the shipped args, argument for argument) on the same 1 h 4K HEVC video:
+
+| Run | Software (before) | Hardware (after) | Saving |
+|---|---|---|---|
+| One 300 s clip | 79.1 s wall, 230.1 CPU-s | 44.3 s wall, 55.3 CPU-s | **−76 % CPU**, 44 % faster |
+| 8 clips at once (the app's pattern after a Magic Cut) | 66.9 s wall, 318.3 CPU-s | 30.3 s wall, 106.5 CPU-s | **−67 % CPU**, 55 % faster |
+
+Quality: both clips have exactly 9000 frames for 300 s; SSIM of the hardware clip against the libx264 clip is 0.995
+(visually the same). The hardware clip is larger (3 Mb/s fixed: 111 MB vs 24 MB for 300 s of this simple test
+picture); it is a cache file cleared with the preview, never exported.
+
+The machine was busier than in v1 (other work running: software took 230 CPU-s here vs 203 then), so the absolute
+numbers differ from the table above; the before/after pairs ran back to back under the same load.
+
 ## What was looked for and not found
 - No leftover or repeated ffmpeg jobs at idle; the app reaps strays from a crashed run at start (`jobs::reap`).
 - No polling at idle: home window 0.3 POWER. Playback loops (`requestVideoFrameCallback` + rAF) stop on pause (code).

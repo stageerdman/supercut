@@ -33,4 +33,8 @@ v1 (measuring, findings, report) is done: `update v1.md`, `findings.md`, `report
   already plays from the source when there is no preview.
 
 ## Status
-- Phase 1 done.
+- Phases 1–3 done: `plan.rs` `Encoder` + args + cache names; `mod.rs` `pick_encoder` / `encoder` (probe once,
+  logged); render tests pass on the hardware path.
+- Phases 4–5 done (`measure/q1.js`, `measure/results-q1.json`): 9000/9000 frames, SSIM 0.995; −76 % CPU for one
+  300 s clip, −67 % CPU and 55 % faster for 8 at once. Details in `findings.md` "Q1 shipped: measured".
+- Phase 6: `npm test`, `npm run install-app`.
