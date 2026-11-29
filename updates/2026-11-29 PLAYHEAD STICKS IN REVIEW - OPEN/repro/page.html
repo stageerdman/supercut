@@ -108,7 +108,7 @@
   window.run = async (steps) => {
     on = true;
     requestAnimationFrame(sample);
-    for (const [op, a, b, c, d] of steps) {
+    for (const [k, [op, a, b, c, d]] of steps.entries()) {
       if (op !== 'wait' && op !== 'loaded') marks.push([op, a, b, c].filter((x) => x !== undefined).join(' '));
       if (op === 'show') player.show(0, a, !!b);
       else if (op === 'play') player.play();
@@ -116,7 +116,12 @@
       else if (op === 'wait') await wait(a);
       else if (op === 'loaded') await loaded();
       else if (op === 'preview') window.pvOn = !!a;
-      else if (op === 'review') windowPlay.play(windowOf(cuts[a]));
+      else if (op === 'review') {
+        windowPlay.play(windowOf(cuts[a]));
+        // As review-session's go(): the next stop is primed (PRIME=0: not, to measure without).
+        const next = steps.slice(k + 1).find((s) => s[0] === 'review');
+        if (q.get('prime') !== '0') windowPlay.prime(next ? windowOf(cuts[next[1]]) : null);
+      }
       else if (op === 'toggle') windowPlay.toggle();
       else if (op === 'drag') await drag(a, b, c, d);
       else if (op === 'busy') window.busy(a);

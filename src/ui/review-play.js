@@ -29,6 +29,12 @@ export function createWindowPlay(player, on) {
 
   return {
     play,
+    /** The window likely played next (null: none): the player gets ready at its start. */
+    prime(w) {
+      const first = w?.spans[0];
+      const i = first ? on.parts().findIndex((p) => p.id === first.part) : -1;
+      player.prime?.(i >= 0 ? i : null, first?.s);
+    },
     /** R, or Space once the window has ended: from its start again. */
     replay: () => win && play(win),
     /** Space: pause / play; after the window has ended, replay. */

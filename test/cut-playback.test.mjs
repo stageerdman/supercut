@@ -115,6 +115,44 @@ test('a cut made while playing, ahead of or under the playhead, skips on the nex
   assert.equal(video.currentTime, 6);
 });
 
+// Review windows (updates/2026-11-29 PLAYHEAD STICKS IN REVIEW): starting one is a seek with play. A far seek on the
+// source (20 s keyframes) stalls the picture under a preview render, so it must go to the preview or the primed twin.
+test('a review window starts in the preview when it has the spot, not with a seek on the source', async () => {
+  const cuts = toggleRange([], { part: 1, s: 4, e: 5 }, lengths).cuts;
+  const { video, player, pv } = await rig({ cuts }, { preview: true });
+  player.show(0, 1);
+  player.show(0, 6, true);
+  assert.ok(!pv.paused, 'the preview plays');
+  near(pv.currentTime, 5, 'from edit time 5 (source 6 less the 1 s cut)');
+  assert.ok(video.paused, 'the source does not play under it');
+});
+
+test('the next review stop primed: playing it swaps to the twin waiting there, no seek on the source', async () => {
+  const cuts = toggleRange([], { part: 1, s: 2, e: 3 }, lengths).cuts;
+  const { video, player } = await rig({ cuts });
+  const twin = video.twin;
+  player.prime(0, 7);
+  player.show(0, 3.5, true);
+  player.tick(); // no cut within reach: the twin goes to wait at 7
+  assert.ok(twin.paused, 'it waits paused');
+  near(twin.currentTime, 7, 'at the next stop');
+  player.show(0, 7, true);
+  assert.equal(player.element, twin, 'the twin is the one seen now');
+  assert.ok(!twin.paused, 'and plays');
+  assert.ok(video.paused, 'the old one stops');
+  near(video.currentTime, 3.5, 'and was not sought');
+});
+
+test('a primed twin elsewhere: playing from somewhere else seeks as before', async () => {
+  const { video, player } = await rig({ cuts: [] });
+  player.prime(0, 7);
+  player.show(0, 1, true);
+  player.tick();
+  player.show(0, 5, true);
+  assert.equal(player.element, video);
+  near(video.currentTime, 5);
+});
+
 test('the rest all cut: Play from inside it plays nothing', async () => {
   const cuts = toggleRange(toggleRange([], { part: 1, s: 8, e: 10 }, lengths).cuts, { part: 2, s: 0, e: 5 }, lengths).cuts;
   const { video, player } = await rig({ cuts });

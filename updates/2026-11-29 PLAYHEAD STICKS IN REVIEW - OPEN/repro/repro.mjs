@@ -173,7 +173,7 @@ for (const sc of SCENARIOS.filter((s) => !process.env.ONLY || s.name.includes(pr
     const page = await browser.newPage();
     page.on('console', (m) => console.log('page:', m.text()));
     await page.exposeFunction('busy', (ms) => busy(src, ms));
-    const q = new URLSearchParams({ cuts: JSON.stringify(CUTS), map: JSON.stringify(p.map), duration: String(info.duration) });
+    const q = new URLSearchParams({ cuts: JSON.stringify(CUTS), map: JSON.stringify(p.map), duration: String(info.duration), prime: process.env.PRIME ?? '1' });
     await page.goto(`http://localhost:${port}/page.html?${q}`);
     await page.waitForFunction(() => window.ready);
     const before = await page.evaluate(() => window.loud());

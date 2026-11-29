@@ -46,6 +46,8 @@ export function createReviewSession(deps) {
     at = stop ? i : -1;
     if (stop) deps.play.play(windowOf(stop));
     else deps.play.stop();
+    const next = stop && stopAt(i + 1);
+    deps.play.prime?.(next ? windowOf(next) : null); // most often › comes next: be ready there
   }
 
   /** The stop now holding `key`, after an edit may have regrouped them (or -1). */

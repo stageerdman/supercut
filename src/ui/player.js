@@ -127,7 +127,7 @@ export function createPlayer(first, on) {
   function prepare(t) {
     if (!twin) return;
     const { at, dest } = jumps().next(current, t);
-    if (!dest || !pathAt(dest) || at - t > LEAD) return;
+    if (!dest || !pathAt(dest) || at - t > LEAD) return primeTwin();
     if (!holds(dest)) {
       cue = { path: pathAt(dest), t: dest.t };
       sought = null;
@@ -145,6 +145,25 @@ export function createPlayer(first, on) {
     else if (step.do === 'seek') { twin.currentTime = step.time; sought = { aimed: step.time, since: performance.now() }; }
     else if (step.do === 'play') { startTwin(); sought = { aimed: null, since: performance.now() }; }
   }
+
+  // Where you will most likely play from next (the next review stop's start): with no cut near, the twin waits there,
+  // paused, its frame decoded. Going there is then a swap, not a far seek on the source (keyframes may be 20 s apart:
+  // measured 0.4-1.25 s of still picture under a preview render).
+  let ahead = null; // { i, t }
+  function primeTwin() {
+    if (!twin || !ahead || (cue && !cue.primed)) return;
+    const p = on.parts()[ahead.i];
+    if (!p) return;
+    if (!cue) {
+      if (!twin.paused) twin.pause();
+      cue = { path: mediaOf(p), t: ahead.t, at: Infinity, primed: true };
+      load(twin, p);
+    }
+    if (twin.readyState >= 1 && !twin.seeking && Math.abs(twin.currentTime - cue.t) > EPS) twin.currentTime = cue.t;
+  }
+  /** The twin waits, paused and decoded, right at `dest` (primed there). */
+  const primedAt = (dest) => !!cue?.primed && holds(dest) && twin.paused && !twin.seeking && twin.readyState >= 2
+    && Math.abs(twin.currentTime - dest.t) < 0.01;
 
   /** Can the twin take over at `dest` now: in step on the far side, or parked there (then this starts it)? */
   function twinTakes(dest) {
@@ -259,7 +278,11 @@ export function createPlayer(first, on) {
   const previewPicture = () => {
     const pv = preview.element, t = pv.currentTime, f = frameOf.get(pv);
     if (f === undefined || pv.seeking || pv.classList?.contains('opacity-0')) return t;
-    return Math.min(t, f + FRAME_AHEAD);
+    const a = Math.min(t, f + FRAME_AHEAD);
+    if (a <= f) return a;
+    // Its lead must not cross a join: a frame's lead there is the whole cut on the line, ahead of the picture.
+    const p = preview.where(f), q = preview.where(a);
+    return p.part === q.part && Math.abs(q.t - p.t - (a - f)) < 1e-3 ? a : f;
   };
 
   // The playhead moves every display frame while playing, on a smooth clock (not on timeupdate's 4×/s steps).
@@ -358,7 +381,7 @@ export function createPlayer(first, on) {
     selfSeek = false;
     idle(); // the twin's cue was timed to where you were
     on.onTime(current, video.currentTime);
-  });
+  }, (n) => frameOf.set(n, n.currentTime)); // a hidden one's too: a twin swapped in shows the frame it landed on
   listen('play', () => { paintPlay(true); loop(++run); startGlide(); });
   listen('pause', () => {
     if (twin && !twin.paused) twin.pause(); // it only plays along while you do
@@ -391,6 +414,11 @@ export function createPlayer(first, on) {
     // Played from there (a review window starts so): in the preview when it has the spot. Its keyframes are a second
     // apart; the source's may be 20 s, and a far seek on it while playing stalls the picture under load (0.4-2 s).
     if (play && viaPreview(dest)) return;
+    if (play && primedAt(dest)) { // the twin waits there: swap to it, no seek
+      video.pause();
+      startTwin();
+      return swap(dest);
+    }
     show(dest.i, dest.t, play);
   }
 
@@ -436,6 +464,11 @@ export function createPlayer(first, on) {
 
   return {
     show: seek,
+    /** Likely played from next (part i at t; null: nowhere): the twin waits there while no cut needs it. */
+    prime: (i, t) => {
+      ahead = i === null || i === undefined ? null : { i, t };
+      if (cue?.primed) idle(); // aimed elsewhere now
+    },
     step: (d) => (preview?.shown ? previewSeek(preview.element.currentTime + d) : step(d)),
     tick, // for tests
     get current() { return current; },
