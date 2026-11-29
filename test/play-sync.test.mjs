@@ -93,6 +93,31 @@ test('play with the preview ready, from the cut at 0: the source shows the spot 
   assert.ok(Math.abs(player.time - 10.248) < 1e-6, 'the playhead there too');
 });
 
+test('after a seek the picture catches up from a far keyframe while the clock runs: the playhead waits for the picture', async () => {
+  const { video, player, head } = await rig({ cuts: [] });
+  player.show(0, 40);
+  player.play();
+  frame([video]);
+  player.show(0, 95, true);
+  seekPending(video);
+  frame([video]);
+  assert.ok(Math.abs(head.t - 95) < 0.05, `the playhead goes where you clicked (${head.t})`);
+  seekLands(video);
+  // The decoder shows 95.0 for 30 frames while currentTime runs on.
+  for (let i = 0; i < 30; i++) {
+    frame([video]);
+    video.frame?.(now, { mediaTime: 95 });
+  }
+  assert.ok(video.currentTime > 95.4, 'the clock ran on');
+  assert.ok(head.t - 95 < 0.25, `the playhead held with the picture (${head.t})`);
+  // The picture moves again: the playhead follows it.
+  for (let i = 0; i < 30; i++) {
+    frame([video]);
+    video.frame?.(now, { mediaTime: video.currentTime });
+  }
+  assert.ok(Math.abs(head.t - video.currentTime) < 0.25, `playhead ${head.t} = picture ${video.currentTime}`);
+});
+
 test.after(() => {
   delete globalThis.window;
   delete globalThis.document;

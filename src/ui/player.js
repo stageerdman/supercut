@@ -20,7 +20,8 @@ import { twinStep, drift, parked, seekLoss, QUIET, TOLERANCE, SEEK_LAG, SETTLE }
 
 const EPS = 1e-6;
 export const LEAD = 3; // s: how far ahead of a cut (or a part's end) the twin gets ready (room for two seeks)
-const STANDBY = ['absolute', 'opacity-0', 'pointer-events-none'];
+const FRAME_AHEAD = 0.05; // s: the playhead may lead the frame on screen by this (a frame and a bit), no more
+const STANDBY =['absolute', 'opacity-0', 'pointer-events-none'];
 
 /**
  * @param {HTMLVideoElement} first  the visible video; the hidden twin is made next to it
@@ -220,8 +221,22 @@ export function createPlayer(first, on) {
   const loop = (r = ++run) => {
     if (r !== run || video.paused) return;
     tick();
-    const again = () => loop(r);
-    typeof video.requestVideoFrameCallback === 'function' ? video.requestVideoFrameCallback(again) : requestAnimationFrame(again);
+    const n = video;
+    const again = (_, m) => {
+      if (m && typeof m.mediaTime === 'number') seen = { n, t: m.mediaTime };
+      loop(r);
+    };
+    typeof n.requestVideoFrameCallback === 'function' ? n.requestVideoFrameCallback(again) : requestAnimationFrame(again);
+  };
+
+  // The frame on screen ({ n: video, t: its time }). After a seek lands WebKit's clock runs on while the decoder still
+  // catches up from a far keyframe (long in screen recordings): the picture holds, currentTime doesn't. The playhead
+  // follows the picture, so it holds too. While a seek is under way it shows where the seek goes (you clicked there).
+  let seen = null;
+  const pictureTime = () => {
+    const t = video.currentTime;
+    if (video.seeking || !seen || seen.n !== video) return t;
+    return Math.min(t, seen.t + FRAME_AHEAD);
   };
 
   // The playhead moves every display frame while playing, on a smooth clock (not on timeupdate's 4×/s steps).
@@ -231,7 +246,7 @@ export function createPlayer(first, on) {
     frameReq = 0;
     if (!playing()) return;
     if (preview?.shown) previewAt(glideClock.read(preview.element.currentTime, performance.now(), { rate: preview.element.playbackRate, key: 'preview' }));
-    else shownAt = { i: current, t: glideClock.read(video.currentTime, performance.now(), { rate: video.playbackRate, key: current }) };
+    else shownAt = { i: current, t: glideClock.read(pictureTime(), performance.now(), { rate: video.playbackRate, key: current }) };
     on.onFrame?.(shownAt.i, shownAt.t);
     frameReq = requestAnimationFrame(glide);
   }
@@ -301,7 +316,9 @@ export function createPlayer(first, on) {
     on.onPart(current);
   }, durationOf);
   listen('timeupdate', () => on.onTime(current, video.currentTime));
+  listen('seeking', () => { seen = null; });
   listen('seeked', () => {
+    seen = null; // the frame seen before it is not where it is now
     if (!selfSeek) {
       hair = null;
       glideClock.reset(); // your seek: the line goes straight there (a skipped cut is a jump forward it takes anyway)
