@@ -261,6 +261,16 @@ function loadWaveform(id) {
   }, () => {});
 }
 
+/** The light editing copy (energy B2): made once per video, then the player reads it. A failure plays the source. */
+function loadProxy(id) {
+  invoke('proxy', { id }).then((file) => {
+    const i = parts.findIndex((x) => x.id === id);
+    if (i < 0) return;
+    parts[i].proxy = file;
+    player.upgraded(i);
+  }, () => {});
+}
+
 // Claude setup (design/claude-setup.md): one banner button opens Terminal; the wait notices sign-in by itself.
 const setup = createClaudeSetup({
   invoke,
@@ -537,7 +547,7 @@ function load(o) {
   }
   render();
   window.uiLog?.(`showing ${screenShown()}`);
-  parts.forEach((p) => loadWaveform(p.id));
+  parts.forEach((p) => { loadWaveform(p.id); loadProxy(p.id); });
   if (!o.ui) scheduleSave(); // a new project's first save makes its card's picture
 }
 
@@ -602,6 +612,7 @@ async function addVideos(paths) {
       }
       render();
       loadWaveform(part.id);
+      loadProxy(part.id);
     } catch (e) {
       showBanner(String(e));
     }
@@ -656,6 +667,7 @@ async function putBack({ part, index }) {
     else loadWaveform(id);
     parts.splice(index, 0, { ...part, id, swap });
     player.added(index);
+    loadProxy(id);
     if (part.wanted) transcripts.request([id]);
   } catch (e) {
     history.redo(); // the file is gone: the history stays as it was

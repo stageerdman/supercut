@@ -15,7 +15,7 @@ import { skipTarget, cutHere, editedTime, editedLength } from './playback.js';
 import { createPlayClock } from './play-clock.js';
 import { createPreviewPlay } from './preview-play.js';
 import { createJumps } from './jumps.js';
-import { mediaOf } from './media.js';
+import { playOf } from './media.js';
 import { twinStep, drift, parked, seekLoss, QUIET, TOLERANCE, SEEK_LAG, SETTLE } from './twin-sync.js';
 
 const EPS = 1e-6;
@@ -83,7 +83,7 @@ export function createPlayer(first, on) {
   const len = () => video.duration || part()?.duration || 0;
 
   function load(n, p) {
-    const file = mediaOf(p);
+    const file = playOf(p);
     if (n.dataset.path === file) return;
     n.src = convertFileSrc(file);
     n.dataset.path = file;
@@ -120,7 +120,7 @@ export function createPlayer(first, on) {
     return landing(t, i);
   }
 
-  const pathAt = (dest) => mediaOf(on.parts()[dest.i]);
+  const pathAt = (dest) => playOf(on.parts()[dest.i]);
   const holds = (dest) => !!cue && cue.path === pathAt(dest) && Math.abs(cue.t - dest.t) < EPS;
 
   /** Every frame before a cut: get the twin in step on the far side of the next jump (twinStep says how). */
@@ -156,7 +156,7 @@ export function createPlayer(first, on) {
     if (!p) return;
     if (!cue) {
       if (!twin.paused) twin.pause();
-      cue = { path: mediaOf(p), t: ahead.t, at: Infinity, primed: true };
+      cue = { path: playOf(p), t: ahead.t, at: Infinity, primed: true };
       load(twin, p);
     }
     if (twin.readyState >= 1 && !twin.seeking && Math.abs(twin.currentTime - cue.t) > EPS) twin.currentTime = cue.t;
@@ -361,7 +361,7 @@ export function createPlayer(first, on) {
     for (const n of elements) n.addEventListener(k, () => (n === video ? f() : twinF?.(n)));
   };
   const durationOf = (n) => {
-    const p = on.parts().find((q) => mediaOf(q) === n.dataset.path);
+    const p = on.parts().find((q) => playOf(q) === n.dataset.path);
     if (p && n.duration) p.duration = n.duration;
   };
   listen('loadedmetadata', () => {
@@ -491,6 +491,13 @@ export function createPlayer(first, on) {
       idle();
       if (leftPreview()) return;
       if (i === current) show(i, video.currentTime, playing());
+    },
+    /** The part at index `i` has its light editing copy now (`proxy`): shown at once if paused there, else at its
+     * next load (never mid-play: a source change there is a seek). */
+    upgraded(i) {
+      if (preview?.shown || playing() || i !== current) return;
+      idle();
+      show(i, video.currentTime);
     },
     /** The part at index `i` was removed from the list. */
     removed(i) {
