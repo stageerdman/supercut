@@ -12,3 +12,5 @@ src/app.css
 /dist/
 src-tauri/binaries/
 src-tauri/gen/
+# Energy measurement test media (large, generated).
+updates/**/measure/media/
