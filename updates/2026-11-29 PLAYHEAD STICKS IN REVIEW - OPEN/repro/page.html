@@ -74,7 +74,8 @@
     if (!on) return;
     const p = picture(), head = player.time;
     samples.push({ now: performance.now(), k: p.k, pic: p.t, head, playing: player.playing, marks: marks.splice(0),
-      loud: window.loud(), cutPic: inCut(p.t), cutHead: inCut(head), ended: windowPlay.ended });
+      loud: window.loud(), cutPic: inCut(p.t), cutHead: inCut(head), ended: windowPlay.ended,
+      els: els.slice(0, 2).map((e, k) => `${e.currentTime.toFixed(2)}/${last[k]?.toFixed(2)}${e.seeking ? 's' : ''}${e.paused ? 'p' : ''}`).join(' ') });
     requestAnimationFrame(sample);
   };
   const marks = [];

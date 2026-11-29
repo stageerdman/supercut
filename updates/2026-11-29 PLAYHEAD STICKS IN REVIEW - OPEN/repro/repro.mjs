@@ -12,7 +12,7 @@
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, setPriority } from 'node:os';
 import { join, extname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { webkit } from 'playwright';
@@ -78,6 +78,8 @@ function busy(src, ms) {
   for (let k = 0; k < n; k++) {
     const p = spawn(ff, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-threads', '2', '-ss', String(10 + k * 20), '-i', src, '-an',
       '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-g', '30', '-f', 'null', '-'], { stdio: 'ignore' });
+    // NICE=19: the render at the lowest CPU priority (a proposed fix: the app would spawn its ffmpegs niced).
+    if (process.env.NICE) try { setPriority(p.pid, Number(process.env.NICE)); } catch {}
     renders.add(p);
     p.on('exit', () => renders.delete(p));
     setTimeout(() => p.kill('SIGKILL'), ms);
@@ -149,7 +151,9 @@ function report(name, samples) {
   }
   console.log(`${fails.length ? 'FAIL' : 'PASS'}  ${name}`);
   for (const f of fails) console.log(`      ${f}`);
-  if (process.env.TRACE) for (const s of samples) if (s.marks.length || process.env.TRACE === 'all') console.log(`      ${s.now.toFixed(0)} ${s.marks.join(',')} k${s.k} pic ${s.pic?.toFixed(3)} head ${s.head.toFixed(3)} ${s.playing ? 'playing' : 'paused'}${s.cutPic || s.cutHead ? ' IN CUT' : ''}`);
+  // TRACE=all prints every frame; FROM / TO (ms on the page clock) narrow it.
+  const from = Number(process.env.FROM || 0), to = Number(process.env.TO || Infinity);
+  if (process.env.TRACE) for (const s of samples) if ((s.marks.length || process.env.TRACE === 'all') && s.now >= from && s.now <= to) console.log(`      ${s.now.toFixed(0)} ${s.marks.join(',')} k${s.k} pic ${s.pic?.toFixed(3)} head ${s.head.toFixed(3)} ${s.playing ? 'playing' : 'paused'}${s.cutPic || s.cutHead ? ' IN CUT' : ''}  [t/frame: ${s.els}]`);
   return { pass: !fails.length, cut: cut > CUT, stuck: stuck > STUCK };
 }
 
