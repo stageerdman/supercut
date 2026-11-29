@@ -71,7 +71,7 @@ function run(cmd, args) {
 const sum = (rs) => ({ wall: rs.reduce((s, r) => s + r.wall, 0), cpu: rs.reduce((s, r) => s + r.cpu, 0) });
 
 // preview/mod.rs render: the clips not in the cache, WORKERS at once, then the join. Returns its CPU split.
-async function preview(cache, spans) {
+async function preview(cache, spans, enc = 'hw') {
   fs.mkdirSync(cache, { recursive: true });
   const t0 = Date.now();
   const seen = new Set();
@@ -81,7 +81,7 @@ async function preview(cache, spans) {
   await Promise.all(Array.from({ length: Math.min(WORKERS, todo.length) }, async () => {
     while (next < todo.length) {
       const x = todo[next++];
-      clips.push(await run(FFMPEG, clipArgs('hw', x.s, frames(x), path.join(cache, clipKey(x) + '.mp4'), x.path)));
+      clips.push(await run(FFMPEG, clipArgs(enc, x.s, frames(x), path.join(cache, clipKey(x) + '.mp4'), x.path)));
     }
   }));
   const join = await run(FFMPEG, joinArgs(cache, spans));
@@ -127,15 +127,22 @@ async function edits(cache, order, label) {
 }
 
 const dirBytes = (d) => fs.readdirSync(d).reduce((s, f) => s + fs.statSync(path.join(d, f)).size, 0);
-const results = [];
+const RESULTS = path.join(__dirname, 'results-scenario.json');
+// RESUME=1: keep the proxy and the results so far (phase A), run phase B only.
+const results = process.env.RESUME && fs.existsSync(RESULTS) ? JSON.parse(fs.readFileSync(RESULTS)).slice(0, 2) : [];
 function log(r) {
   console.log(JSON.stringify({ ...r, steps: r.steps && r.steps.map((x) => x.cpu) }));
   results.push(r);
-  fs.writeFileSync(path.join(__dirname, 'results-scenario.json'), JSON.stringify(results, null, 1));
+  fs.writeFileSync(RESULTS, JSON.stringify(results, null, 1));
 }
 const timedJob = async (fn) => { const t0 = Date.now(); const r = await fn(); return { ...r, wall: +((Date.now() - t0) / 1000).toFixed(1) }; };
 
 async function main() {
+  if (!process.env.RESUME) await phaseA();
+  await phaseB();
+}
+
+async function phaseA() {
   fs.rmSync(DIR, { recursive: true, force: true });
   fs.mkdirSync(DIR, { recursive: true });
 
@@ -158,11 +165,14 @@ async function main() {
   // A. 20 edits. The proxy is ready now, so every span reads it: a new path, so no clip of the first preview is of use.
   await edits(path.join(DIR, 'cache-a'), ORDERS['front to back'], 'A. 20 edits, front to back (from the proxy)');
   fs.rmSync(path.join(DIR, 'cache-a'), { recursive: true, force: true }); // disk only: the app keeps them till next launch
+}
 
+async function phaseB() {
   // B. Next launch: preview::clear wiped the clips (main.rs), the proxy is kept. Opening the project as it was before
-  // the edits: the whole hour as one span from the proxy. Then the same 20 edits; and the other order.
+  // the edits: the whole hour as one span from the proxy. Then 20 edits: front to back is the same work as A's edits
+  // (same proxy, same cuts, the open's one clip is of no use to them), so only the other order runs here.
+  for (const d of ['cache-a', 'cache-b', 'cache-c', 'cache-d']) fs.rmSync(path.join(DIR, d), { recursive: true, force: true });
   log({ label: 'B. open with the proxy made (whole hour, one span, from the proxy)', ...(await preview(path.join(DIR, 'cache-b'), kept(PROXY, []))) });
-  await edits(path.join(DIR, 'cache-b'), ORDERS['front to back'], 'B. 20 edits, front to back (from the proxy)');
   fs.rmSync(path.join(DIR, 'cache-b'), { recursive: true, force: true });
   await edits(path.join(DIR, 'cache-c'), ORDERS.scattered, 'B. 20 edits, scattered (from the proxy)');
   fs.rmSync(path.join(DIR, 'cache-c'), { recursive: true, force: true });
@@ -174,4 +184,6 @@ async function main() {
 
 // SMOKE=1: a 2-span preview of 4 s from the source, to check the commands before the hour-long run.
 const smoke = () => preview(path.join(DIR, 'smoke'), [{ path: SRC, s: 0, e: 2 }, { path: SRC, s: 5, e: 7 }]).then((x) => console.log(x));
-(process.env.SMOKE ? smoke() : main()).catch((e) => { console.error(e); process.exit(1); });
+if (require.main === module) (process.env.SMOKE ? smoke() : main()).catch((e) => { console.error(e); process.exit(1); });
+
+module.exports = { APP, QUIET, ENC, run, preview, proxyArgs, timedJob };

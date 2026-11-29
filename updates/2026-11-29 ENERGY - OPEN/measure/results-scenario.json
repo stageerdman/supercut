@@ -1,0 +1,31 @@
+[
+ {
+  "label": "A. import + open (all at once, as the app runs them)",
+  "wall": 846.2,
+  "proxy": {
+   "cpu": 1205.8,
+   "wall": 768.6
+  },
+  "waveform": {
+   "cpu": 5.8,
+   "wall": 11.4
+  },
+  "thumbnail": {
+   "cpu": 1.2,
+   "wall": 0.5
+  },
+  "firstPreviewFromSource": {
+   "clips": 1,
+   "clipSeconds": 3600,
+   "clipCpu": 1201.8,
+   "joinCpu": 84.6,
+   "cpu": 1286.4,
+   "wall": 846.2
+  },
+  "transcription": {
+   "cpu": 772.1,
+   "wall": 510.1
+  },
+  "cpu": 3271.4
+ }
+]
