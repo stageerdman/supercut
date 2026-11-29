@@ -50,6 +50,13 @@ Play right after load, play once loaded, play across cuts: all fine. **Seeking w
 - C: while playing, the playhead reads the **frame on screen** (`requestVideoFrameCallback` media time), allowed at most
   one frame (50 ms) past it — never WebKit's clock running alone. It holds while the picture catches up after a seek.
 - B: playing the preview from inside a cut puts the source on the far side of the cut first.
+- When the hidden twin takes over at a cut, its frame counts as the frame on screen at once, so the playhead is there
+  immediately (no hold on the old twin's last frame).
+
+## Silence rule (hard)
+No test may make a sound. The harness uses silent media (`anullsrc`), checks every file with `volumedetect` before
+playing, forces every media element `muted` at volume 0 (prototype overrides in `page.html`, no AudioContext), and
+stops the run if `window.loud()` reports anything.
 
 ## Tests (in `npm test`)
 - `test/play-sync.test.mjs`: your seek during a pending cut-jump resets the playhead; the playhead holds on the shown
@@ -59,7 +66,8 @@ Play right after load, play once loaded, play across cuts: all fine. **Seeking w
   render).
 
 ## Before / after (real WebKit, 3 runs each scenario)
-- Before: 13/18 pass. After fix A only: 14/18. After A + B + C: RESULT_AFTER.
+- Before: 13/18 pass. After fix A only: 14/18. After A + B + C + twin fix: 13/13 (1 run each, silent;
+  an earlier 3-run pass of the first scenarios was 6/6).
 
 ## Status
 - [x] Phase 1 reproduce
