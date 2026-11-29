@@ -118,6 +118,23 @@ test('after a seek the picture catches up from a far keyframe while the clock ru
   assert.ok(Math.abs(head.t - video.currentTime) < 0.25, `playhead ${head.t} = picture ${video.currentTime}`);
 });
 
+test('after a seek lands no new frame comes for a while (as in WebKit): the playhead stays on the landed frame', async () => {
+  const { video, player, head } = await rig({ cuts: [] });
+  player.show(0, 40);
+  player.play();
+  for (let i = 0; i < 5; i++) {
+    frame([video]);
+    video.frame?.(now, { mediaTime: video.currentTime });
+  }
+  player.show(0, 95, true);
+  seekPending(video);
+  frame([video]);
+  seekLands(video);
+  for (let i = 0; i < 40; i++) frame([video]); // the clock runs, no frame is presented
+  assert.ok(video.currentTime > 95.5, 'the clock ran on');
+  assert.ok(head.t - 95 < 0.25, `the playhead held on the landed frame (${head.t})`);
+});
+
 test.after(() => {
   delete globalThis.window;
   delete globalThis.document;

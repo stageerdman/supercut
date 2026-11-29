@@ -103,7 +103,9 @@ is loaded, and no cut block reaches it.
   not on `timeupdate`'s 4×/s steps. Between coarse `currentTime` readings it runs on at the playback rate. While
   playing it **never steps back**: a reading behind the line (a twin that settles, a swap) is held until the video
   catches up; a skipped cut (> 0.25 s ahead) goes straight there; a stall runs on at most 0.15 s. Only a seek you
-  make (or a new part) moves it back. Playing the preview, it follows the preview's edit time. Paused: exactly
+  make (or a new part) moves it back — at once, even while one of our own cut-jumps is still landing. It follows
+  the **frame on screen**, not WebKit's clock: after a seek WebKit's `currentTime` runs on while the picture is still
+  decoding, so the line reads at most one frame (50 ms) past the last shown frame. Playing the preview, it follows the preview's edit time. Paused: exactly
   the video's time. Drawn with a sub-pixel transform, so nothing re-lays out.
 
 ### Dragging an edge

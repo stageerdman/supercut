@@ -318,7 +318,9 @@ export function createPlayer(first, on) {
   listen('timeupdate', () => on.onTime(current, video.currentTime));
   listen('seeking', () => { seen = null; });
   listen('seeked', () => {
-    seen = null; // the frame seen before it is not where it is now
+    // The frame on screen is now the one it landed on, until the next is shown: WebKit's clock runs on from here
+    // before the decoder has another frame, and that first one may be a second away on a far-keyframe file.
+    seen = { n: video, t: video.currentTime };
     if (!selfSeek) {
       hair = null;
       glideClock.reset(); // your seek: the line goes straight there (a skipped cut is a jump forward it takes anyway)

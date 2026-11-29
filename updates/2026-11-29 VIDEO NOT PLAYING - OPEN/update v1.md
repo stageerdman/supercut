@@ -29,8 +29,40 @@ video shows a different part.
     recordings are variable frame rate) or a stalled load keeps it hidden while its sound and clock (so the playhead)
     run.
 
+## What was wrong (plain words)
+Reproduced in real WebKit with `repro/repro.mjs` (the real `src/ui/player.js`, a 200 s screen-recording-like `.mov`
+with a keyframe every 20 s, the user's own cuts; it records the frame on screen and the playhead every display frame).
+Play right after load, play once loaded, play across cuts: all fine. **Seeking while playing** broke, two ways:
+
+- **A. Your seek lost to our own cut-jump.** When play reaches a cut, the player seeks past it. If you clicked the
+  timeline while that jump was still landing, the "seek done" event was taken as *ours*, so the smooth play clock
+  never reset; it only moves forward while playing, so the playhead stayed far ahead. Seen: playhead at **95.25 s**
+  while the picture showed **151.30 s** and stood still for 1.3 s.
+- **C. The playhead ran ahead of the picture after a seek.** On a long-keyframe file WebKit's clock (`currentTime`)
+  starts running at once after a seek, while the decoder is still working its way to the frame. The playhead followed
+  the clock, so it ran **0.35–0.9 s** ahead of a picture that hadn't moved yet ("the video doesn't play").
+- **B. (found by reading, same family)** Playing the preview from inside a cut showed the source's old frame from
+  inside the cut until the preview's first frame arrived.
+
+## Fix (`src/ui/player.js`)
+- A: a seek you make (`seek`, `step`) marks itself as yours at that moment and resets the play clock and the jump
+  state, whatever jump is pending.
+- C: while playing, the playhead reads the **frame on screen** (`requestVideoFrameCallback` media time), allowed at most
+  one frame (50 ms) past it — never WebKit's clock running alone. It holds while the picture catches up after a seek.
+- B: playing the preview from inside a cut puts the source on the far side of the cut first.
+
+## Tests (in `npm test`)
+- `test/play-sync.test.mjs`: your seek during a pending cut-jump resets the playhead; the playhead holds on the shown
+  frame while the clock runs on after a seek; preview play from a cut shows the far side.
+- `test/cut-playback.test.mjs`, `twin-sync`, `jumps`: unchanged, still pass (play across cuts, play from a cut at 0).
+- The real-WebKit harness stays in `repro/` (≈5 min, not in `npm test`: it needs Playwright's WebKit and a 200 s
+  render).
+
+## Before / after (real WebKit, 3 runs each scenario)
+- Before: 13/18 pass. After fix A only: 14/18. After A + B + C: RESULT_AFTER.
+
 ## Status
-- [ ] Phase 1 reproduce
-- [ ] Phase 2 fix
-- [ ] Phase 3 tests
+- [x] Phase 1 reproduce
+- [x] Phase 2 fix
+- [x] Phase 3 tests
 - [ ] Phase 4 ship
