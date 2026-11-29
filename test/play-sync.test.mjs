@@ -133,6 +133,17 @@ test('after a seek lands no new frame comes for a while (as in WebKit): the play
   for (let i = 0; i < 40; i++) frame([video]); // the clock runs, no frame is presented
   assert.ok(video.currentTime > 95.5, 'the clock ran on');
   assert.ok(head.t - 95 < 0.25, `the playhead held on the landed frame (${head.t})`);
+  // Everything else that shows the playhead (rail, clock, transcript) reads the same spot, not WebKit's clock.
+  assert.ok(player.time - 95 < 0.25, `player.time held too (${player.time})`);
+});
+
+test('a seek while playing: player.time goes there at once, not a frame later', async () => {
+  const { video, player } = await rig({ cuts: [] });
+  player.show(0, 40);
+  player.play();
+  for (let i = 0; i < 5; i++) frame([video]);
+  player.show(0, 150, true);
+  assert.ok(Math.abs(player.time - 150) < 1e-6, `player.time ${player.time}`);
 });
 
 test.after(() => {

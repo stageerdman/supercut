@@ -92,6 +92,7 @@ export function createPlayer(first, on) {
     const p = on.parts()[i];
     if (!p) return;
     current = i;
+    shownAt = { i, t: at }; // playing, the line goes there now, not a frame later
     load(video, p);
     const go = () => {
       video.currentTime = at;
@@ -315,7 +316,7 @@ export function createPlayer(first, on) {
     on.onTime(current, video.currentTime);
     on.onPart(current);
   }, durationOf);
-  listen('timeupdate', () => on.onTime(current, video.currentTime));
+  listen('timeupdate', () => on.onTime(current, time()));
   listen('seeking', () => { seen = null; });
   listen('seeked', () => {
     // The frame on screen is now the one it landed on, until the next is shown: WebKit's clock runs on from here
@@ -382,6 +383,7 @@ export function createPlayer(first, on) {
     if (t < 0 && current > 0) return show(current - 1, Math.max(0, (parts[current - 1].duration || 0) + t));
     if (t > (video.duration || 0) && current + 1 < parts.length) return show(current + 1, t - video.duration);
     video.currentTime = Math.max(0, Math.min(t, video.duration || 0));
+    shownAt = { i: current, t: video.currentTime };
   }
 
   const empty = (n) => {
@@ -397,7 +399,8 @@ export function createPlayer(first, on) {
     leave(false);
     return true;
   };
-  const time = () => (preview?.shown ? shownAt.t : video.currentTime || 0);
+  // While playing, everything that shows the playhead (line, rail, clock, transcript) reads the frame on screen.
+  const time = () => (preview?.shown || (playing() && shownAt.i === current) ? shownAt.t : video.currentTime || 0);
 
   return {
     show: seek,
