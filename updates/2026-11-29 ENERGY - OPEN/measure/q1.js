@@ -15,8 +15,8 @@ const ENC = {
 };
 
 // plan.rs clip_args, argument for argument.
-const clipArgs = (enc, ss, frames, out) => ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-threads', '2',
-  ...ENC[enc].decode, '-ss', ss.toFixed(3), '-i', SRC, '-an', '-vf', VF, '-frames:v', String(frames),
+const clipArgs = (enc, ss, frames, out, src = SRC) => ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-threads', '2',
+  ...ENC[enc].decode, '-ss', ss.toFixed(3), '-i', src, '-an', '-vf', VF, '-frames:v', String(frames),
   ...ENC[enc].encode, '-f', 'mp4', out];
 
 const eight = (enc) => Array.from({ length: 8 }, (_, i) =>
@@ -48,4 +48,6 @@ async function main() {
   fs.writeFileSync(path.join(__dirname, 'results-q1.json'), JSON.stringify(results, null, 1));
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { SRC, OUT, ENC, clipArgs, frameCount, ssim, stderrOf };

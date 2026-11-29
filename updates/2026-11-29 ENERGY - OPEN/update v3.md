@@ -34,3 +34,7 @@ preview render decodes 720p and does no 4K→720p scale (the CPU left after Q1).
 
 ## Status
 - Phase 1 done.
+- Phases 2–4 done: proxy plan, make + `proxy` command, player and preview read it (export reads the source).
+- Phase 5 done (`measure/b2.js`, `results-b2.json`): preview render from the proxy −91 % CPU, playback −65 %
+  (−71 % with the twin); one-time cost 887 CPU-s and 1.4 GB per hour of 4K; same clock and frame count as the source.
+- Phase 6 done: tests pass (496 UI, 240 Rust), app installed. Not yet done: the proxy cache is never pruned.

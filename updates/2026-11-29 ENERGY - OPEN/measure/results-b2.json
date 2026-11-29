@@ -1,0 +1,143 @@
+[
+ {
+  "label": "make proxy, 1 h 4K HEVC → 720p H.264 (once per import)",
+  "jobs": 1,
+  "wall": 559.2,
+  "cpuSeconds": 886.8,
+  "samples": 276,
+  "gpu": 37.1,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 118.4,
+    "power": 118.4
+   }
+  }
+ },
+ {
+  "label": "proxy clock",
+  "durationSource": 3600.02,
+  "durationProxy": 3600.03,
+  "framesSource": 108000,
+  "framesProxy": 108000,
+  "sizeMB": {
+   "source": 3684,
+   "proxy": 1414
+  }
+ },
+ {
+  "label": "300 s preview clip from source",
+  "jobs": 1,
+  "wall": 47.6,
+  "cpuSeconds": 83.5,
+  "samples": 23,
+  "gpu": 43.8,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 126.1,
+    "power": 126.1
+   }
+  }
+ },
+ {
+  "label": "300 s preview clip from proxy",
+  "jobs": 1,
+  "wall": 21.7,
+  "cpuSeconds": 7.8,
+  "samples": 12,
+  "gpu": 31.3,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 32.2,
+    "power": 32.2
+   }
+  }
+ },
+ {
+  "label": "8 clips at once from source",
+  "jobs": 8,
+  "wall": 31.7,
+  "cpuSeconds": 100.6,
+  "samples": 13,
+  "gpu": 31.8,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 194.3,
+    "power": 194.3
+   }
+  }
+ },
+ {
+  "label": "8 clips at once from proxy",
+  "jobs": 8,
+  "wall": 21.9,
+  "cpuSeconds": 8.6,
+  "samples": 12,
+  "gpu": 31.5,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 32.1,
+    "power": 32.1
+   }
+  }
+ },
+ {
+  "label": "clip quality",
+  "ssimProxyVsSource": 0.998984
+ },
+ {
+  "label": "playback 60 s at 1x from source",
+  "jobs": 1,
+  "wall": 60.9,
+  "cpuSeconds": 2.9,
+  "samples": 34,
+  "gpu": 32.2,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 4.1,
+    "power": 4.2
+   }
+  }
+ },
+ {
+  "label": "playback 60 s at 1x from source, shown + twin",
+  "jobs": 2,
+  "wall": 61.4,
+  "cpuSeconds": 6.3,
+  "samples": 34,
+  "gpu": 32.4,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 8.8,
+    "power": 8.9
+   }
+  }
+ },
+ {
+  "label": "playback 60 s at 1x from proxy",
+  "jobs": 1,
+  "wall": 60.8,
+  "cpuSeconds": 1,
+  "samples": 34,
+  "gpu": 33.1,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 1.3,
+    "power": 1.4
+   }
+  }
+ },
+ {
+  "label": "playback 60 s at 1x from proxy, shown + twin",
+  "jobs": 2,
+  "wall": 60.7,
+  "cpuSeconds": 1.8,
+  "samples": 34,
+  "gpu": 43,
+  "procs": {
+   "ffmpeg": {
+    "cpu": 2.4,
+    "power": 2.5
+   }
+  }
+ }
+]

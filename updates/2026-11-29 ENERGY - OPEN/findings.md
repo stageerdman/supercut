@@ -61,6 +61,24 @@ picture); it is a cache file cleared with the preview, never exported.
 The machine was busier than in v1 (other work running: software took 230 CPU-s here vs 203 then), so the absolute
 numbers differ from the table above; the before/after pairs ran back to back under the same load.
 
+## B2 shipped: measured
+Each imported video now gets one 720p H.264 editing proxy (`proxy/plan.rs`, VideoToolbox, a keyframe every second,
+source frame times, sound copied), made once after import and kept in `~/Library/Caches/xyz.supercut.editor/proxy`.
+Playback, the twin and the preview render read it; export still reads the source. Measured with `measure/b2.js`
+(the shipped args) on the same 1 h 4K HEVC video, on top of Q1:
+
+| Run | From the 4K source (Q1) | From the proxy (B2) | Saving |
+|---|---|---|---|
+| One 300 s preview clip | 47.6 s wall, 83.5 CPU-s | 21.7 s wall, 7.8 CPU-s | **−91 % CPU**, 54 % faster |
+| 8 clips at once (after a Magic Cut) | 31.7 s wall, 100.6 CPU-s | 21.9 s wall, 8.6 CPU-s | **−91 % CPU**, 31 % faster |
+| Playback, 60 s at 1x | 2.9 CPU-s | 1.0 CPU-s | **−65 %** |
+| Playback, shown + twin | 6.3 CPU-s | 1.8 CPU-s | **−71 %** |
+
+The cost, once per import: 559 s wall, 887 CPU-s for the hour (about 2.5x the transcription), 1.4 GB on disk.
+It pays for itself after about 11 preview clips of 300 s, i.e. one full preview of the hour; every edit after that
+is close to free. The proxy has the source's exact clock: 3600.03 s vs 3600.02 s, 108000 frames each. A preview clip
+from the proxy matches one from the source at SSIM 0.999.
+
 ## What was looked for and not found
 - No leftover or repeated ffmpeg jobs at idle; the app reaps strays from a crashed run at start (`jobs::reap`).
 - No polling at idle: home window 0.3 POWER. Playback loops (`requestVideoFrameCallback` + rAF) stop on pause (code).
