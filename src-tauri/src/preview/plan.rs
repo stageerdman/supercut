@@ -75,34 +75,72 @@ fn hex(h: impl Hash) -> String {
     format!("{:016x}", hasher.finish())
 }
 
-/// A clip's cache name: the same span at the same frame size is rendered once.
-pub fn clip_name(span: &Span, size: (u32, u32)) -> String {
+/// Who decodes and encodes a clip. Hardware (the Mac's media engine) costs about a quarter of Software's CPU
+/// (updates/2026-11-29 ENERGY - OPEN/findings.md); Software is the fallback where VideoToolbox is missing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Encoder {
+    Hardware,
+    Software,
+}
+
+impl Encoder {
+    /// Before `-i`: who decodes the source (VideoToolbox falls back to software by itself for a codec it lacks).
+    fn decode(self) -> &'static [&'static str] {
+        match self {
+            Self::Hardware => &["-hwaccel", "videotoolbox"],
+            Self::Software => &[],
+        }
+    }
+
+    /// After the filters: who encodes the clip, with a keyframe every second either way.
+    fn encode(self) -> &'static [&'static str] {
+        match self {
+            // A fixed rate: plenty for a review copy of at most 720p, never exported.
+            Self::Hardware => &["-c:v", "h264_videotoolbox", "-b:v", "3M", "-g", "30"],
+            Self::Software => &["-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-g", "30"],
+        }
+    }
+}
+
+/// A clip's cache name: the same span at the same frame size by the same encoder is rendered once (the join
+/// copies the clips' picture, so one preview must never mix two encoders' streams).
+pub fn clip_name(span: &Span, size: (u32, u32), enc: Encoder) -> String {
     let ms = (span.s * 1000.0).round() as i64;
-    format!("clip-{}.mp4", hex((VERSION, &span.path, ms, frames(span), size)))
+    format!("clip-{}.mp4", hex((VERSION, &span.path, ms, frames(span), size, enc)))
 }
 
 /// The preview's name: the same edit (the same clips in the same order) is joined once.
-pub fn preview_name(spans: &[Span], size: (u32, u32)) -> String {
-    let clips: Vec<String> = spans.iter().map(|x| clip_name(x, size)).collect();
+pub fn preview_name(spans: &[Span], size: (u32, u32), enc: Encoder) -> String {
+    let clips: Vec<String> = spans.iter().map(|x| clip_name(x, size, enc)).collect();
     format!("preview-{}.mp4", hex(clips))
 }
 
 pub const QUIET: [&str; 5] = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"];
 
 /// One kept span, picture only, exactly `frames` frames, boxed into the preview's frame.
-pub fn clip_args(span: &Span, size: (u32, u32), out: &Path) -> Vec<String> {
+pub fn clip_args(span: &Span, size: (u32, u32), enc: Encoder, out: &Path) -> Vec<String> {
     let (w, h) = size;
     // tpad: a span that runs to the part's very end still gets its last frame (the source may stop a hair short).
     let vf = format!(
         "fps={FPS},scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=0.2"
     );
     let mut a: Vec<String> = QUIET.map(String::from).to_vec();
-    // Several clips render at once (preview/mod.rs): a couple of decoder threads each shares the cores best.
+    // Several clips render at once (preview/mod.rs): a couple of threads each shares the cores best.
     a.extend(["-threads".into(), "2".into()]);
+    a.extend(enc.decode().iter().map(|x| x.to_string()));
     a.extend(["-ss".into(), format!("{:.3}", span.s), "-i".into(), span.path.display().to_string(), "-an".into()]);
     a.extend(["-vf".into(), vf, "-frames:v".into(), frames(span).to_string()]);
-    a.extend(["-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-g", "30", "-f", "mp4"].map(String::from));
-    a.push(out.display().to_string());
+    a.extend(enc.encode().iter().map(|x| x.to_string()));
+    a.extend(["-f".into(), "mp4".into(), out.display().to_string()]);
+    a
+}
+
+/// A two-frame encode from nothing: does `enc` work with this ffmpeg on this Mac?
+pub fn probe_args(enc: Encoder) -> Vec<String> {
+    let mut a: Vec<String> = QUIET.map(String::from).to_vec();
+    a.extend(["-f", "lavfi", "-i", "color=c=gray:s=256x144:r=30", "-frames:v", "2"].map(String::from));
+    a.extend(enc.encode().iter().map(|x| x.to_string()));
+    a.extend(["-f", "null", "-"].map(String::from));
     a
 }
 
@@ -201,12 +239,26 @@ mod tests {
     }
 
     #[test]
-    fn a_clip_name_changes_with_the_span_and_the_frame_only() {
+    fn a_clip_name_changes_with_the_span_the_frame_and_the_encoder_only() {
         let a = span(1, "/a.mov", 1.0, 2.0);
-        assert_eq!(clip_name(&a, (1280, 720)), clip_name(&span(9, "/a.mov", 1.0, 2.0), (1280, 720)), "the part id is not in it");
-        assert_ne!(clip_name(&a, (1280, 720)), clip_name(&span(1, "/a.mov", 1.0, 2.1), (1280, 720)));
-        assert_ne!(clip_name(&a, (1280, 720)), clip_name(&a, (640, 360)));
-        assert_ne!(preview_name(&[a.clone()], (640, 360)), preview_name(&[a.clone(), a], (640, 360)));
+        let hw = Encoder::Hardware;
+        assert_eq!(clip_name(&a, (1280, 720), hw), clip_name(&span(9, "/a.mov", 1.0, 2.0), (1280, 720), hw), "the part id is not in it");
+        assert_ne!(clip_name(&a, (1280, 720), hw), clip_name(&span(1, "/a.mov", 1.0, 2.1), (1280, 720), hw));
+        assert_ne!(clip_name(&a, (1280, 720), hw), clip_name(&a, (640, 360), hw));
+        assert_ne!(clip_name(&a, (1280, 720), hw), clip_name(&a, (1280, 720), Encoder::Software));
+        assert_ne!(preview_name(&[a.clone()], (640, 360), hw), preview_name(&[a.clone(), a], (640, 360), hw));
+    }
+
+    #[test]
+    fn hardware_clips_decode_and_encode_on_videotoolbox_software_clips_on_the_cpu() {
+        let a = span(1, "/a.mov", 1.0, 2.0);
+        let hw = clip_args(&a, (1280, 720), Encoder::Hardware, Path::new("/c/x.mp4")).join(" ");
+        assert!(hw.contains("-threads 2 -hwaccel videotoolbox -ss 1.000 -i /a.mov -an"), "decode on the media engine: {hw}");
+        assert!(hw.ends_with("-frames:v 30 -c:v h264_videotoolbox -b:v 3M -g 30 -f mp4 /c/x.mp4"), "{hw}");
+        let sw = clip_args(&a, (1280, 720), Encoder::Software, Path::new("/c/x.mp4")).join(" ");
+        assert!(!sw.contains("videotoolbox"), "{sw}");
+        assert!(sw.ends_with("-frames:v 30 -c:v libx264 -preset veryfast -crf 26 -g 30 -f mp4 /c/x.mp4"), "{sw}");
+        assert!(probe_args(Encoder::Hardware).join(" ").contains("-c:v h264_videotoolbox"));
     }
 
     #[test]

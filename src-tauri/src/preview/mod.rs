@@ -8,12 +8,12 @@ pub mod plan;
 
 use crate::error::AppError;
 use crate::{jobs, log};
-pub use plan::{Placed, Span};
+pub use plan::{Encoder, Placed, Span};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 /// A ready preview: the file and where each kept span plays in it.
 #[derive(serde::Serialize, Debug)]
@@ -21,6 +21,9 @@ pub struct Preview {
     pub file: PathBuf,
     pub map: Vec<Placed>,
 }
+
+/// The preview's frame, width × height.
+type Size = (u32, u32);
 
 /// Previews kept on disk: the newest, and the one that may still be playing.
 const KEEP: usize = 2;
@@ -55,6 +58,27 @@ pub fn clear(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Hardware if `ffmpeg` can encode on VideoToolbox here, else Software.
+fn pick_encoder(ffmpeg: &Path) -> Encoder {
+    let works = jobs::output(Command::new(ffmpeg).args(plan::probe_args(Encoder::Hardware))).is_ok_and(|o| o.status.success());
+    if works {
+        Encoder::Hardware
+    } else {
+        Encoder::Software
+    }
+}
+
+static ENCODER: OnceLock<Encoder> = OnceLock::new();
+
+/// The encoder every clip of this run uses: probed once, so one preview never mixes two.
+pub fn encoder(ffmpeg: &Path, trace: &str) -> Encoder {
+    *ENCODER.get_or_init(|| {
+        let enc = pick_encoder(ffmpeg);
+        log::info("preview", trace, format!("clips render with {enc:?} (VideoToolbox when it works)"));
+        enc
+    })
+}
+
 fn check(spans: &[Span]) -> Result<(), AppError> {
     plan::fault(spans).map_or(Ok(()), |why| Err(AppError::Preview(why)))
 }
@@ -82,7 +106,7 @@ fn render_to(file: &Path, make: impl FnOnce(&Path) -> Result<(), AppError>) -> R
 
 /// Renders the clips not cached yet, several at once (each ffmpeg decodes from the keyframe before its span, so
 /// one at a time leaves most cores idle). Stops at the next clip once a newer render has begun.
-fn render_clips(ffmpeg: &Path, dir: &Path, todo: &[&Span], size: (u32, u32), live: &(dyn Fn() -> bool + Sync)) -> Result<(), AppError> {
+fn render_clips(ffmpeg: &Path, dir: &Path, todo: &[&Span], (size, enc): (Size, Encoder), live: &(dyn Fn() -> bool + Sync)) -> Result<(), AppError> {
     let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8);
     let next = AtomicUsize::new(0);
     std::thread::scope(|s| {
@@ -92,8 +116,8 @@ fn render_clips(ffmpeg: &Path, dir: &Path, todo: &[&Span], size: (u32, u32), liv
                     let k = next.fetch_add(1, Ordering::SeqCst);
                     let Some(span) = todo.get(k) else { return Ok(()) };
                     still(live)?;
-                    let file = dir.join(plan::clip_name(span, size));
-                    render_to(&file, |tmp| run(ffmpeg, plan::clip_args(span, size, tmp), &format!("clip at {:.2} s", span.s), live))?;
+                    let file = dir.join(plan::clip_name(span, size, enc));
+                    render_to(&file, |tmp| run(ffmpeg, plan::clip_args(span, size, enc, tmp), &format!("clip at {:.2} s", span.s), live))?;
                 })
             })
             .collect();
@@ -101,10 +125,10 @@ fn render_clips(ffmpeg: &Path, dir: &Path, todo: &[&Span], size: (u32, u32), liv
     })
 }
 
-fn join(ffmpeg: &Path, dir: &Path, spans: &[Span], size: (u32, u32), file: &Path, live: &(dyn Fn() -> bool + Sync)) -> Result<(), AppError> {
+fn join(ffmpeg: &Path, dir: &Path, spans: &[Span], (size, enc): (Size, Encoder), file: &Path, live: &(dyn Fn() -> bool + Sync)) -> Result<(), AppError> {
     let stem = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let (list, graph) = (dir.join(format!("{stem}.list.txt")), dir.join(format!("{stem}.sound.txt")));
-    let clips: Vec<PathBuf> = spans.iter().map(|x| dir.join(plan::clip_name(x, size))).collect();
+    let clips: Vec<PathBuf> = spans.iter().map(|x| dir.join(plan::clip_name(x, size, enc))).collect();
     let io = |e: std::io::Error| AppError::Preview(format!("{}: {e}", dir.display()));
     std::fs::write(&list, plan::concat_list(&clips)).map_err(io)?;
     std::fs::write(&graph, plan::sound_graph(spans)).map_err(io)?;
@@ -131,17 +155,18 @@ fn prune(dir: &Path) {
 static RENDERING: Mutex<()> = Mutex::new(());
 
 /// The spans whose clip isn't on disk yet, each clip once (a span kept twice is still one clip).
-fn clips_to_make<'a>(dir: &Path, spans: &'a [Span], size: (u32, u32)) -> Vec<&'a Span> {
+fn clips_to_make<'a>(dir: &Path, spans: &'a [Span], (size, enc): (Size, Encoder)) -> Vec<&'a Span> {
     let mut seen = HashSet::new();
-    spans.iter().filter(|x| seen.insert(plan::clip_name(x, size)) && !dir.join(plan::clip_name(x, size)).exists()).collect()
+    spans.iter().filter(|x| seen.insert(plan::clip_name(x, size, enc)) && !dir.join(plan::clip_name(x, size, enc)).exists()).collect()
 }
 
-/// The preview of `spans` (play order) for video of `width`×`height`. `live`: is this edit still wanted
-/// (false once a newer render began: see `ticket`, `latest`); `trace` tags the log line.
-pub fn render(ffmpeg: &Path, dir: &Path, spans: &[Span], (width, height): (u32, u32), live: &(dyn Fn() -> bool + Sync), trace: &str) -> Result<Preview, AppError> {
+/// The preview of `spans` (play order) for video of `width`×`height`, its clips made by `enc` (see `encoder`).
+/// `live`: is this edit still wanted (false once a newer render began: see `ticket`, `latest`); `trace` tags
+/// the log line.
+pub fn render(ffmpeg: &Path, dir: &Path, spans: &[Span], (width, height): Size, enc: Encoder, live: &(dyn Fn() -> bool + Sync), trace: &str) -> Result<Preview, AppError> {
     check(spans)?;
-    let size = plan::frame(width, height);
-    let file = dir.join(plan::preview_name(spans, size));
+    let look = (plan::frame(width, height), enc);
+    let file = dir.join(plan::preview_name(spans, look.0, look.1));
     let map = plan::placed(spans);
     if file.exists() {
         return Ok(Preview { file, map });
@@ -154,11 +179,11 @@ pub fn render(ffmpeg: &Path, dir: &Path, spans: &[Span], (width, height): (u32, 
         return Ok(Preview { file, map });
     }
     std::fs::create_dir_all(dir).map_err(|e| AppError::Preview(format!("{}: {e}", dir.display())))?;
-    let todo = clips_to_make(dir, spans, size);
+    let todo = clips_to_make(dir, spans, look);
     let started = std::time::Instant::now();
-    render_clips(ffmpeg, dir, &todo, size, live)?;
+    render_clips(ffmpeg, dir, &todo, look, live)?;
     still(live)?;
-    join(ffmpeg, dir, spans, size, &file, live)?;
+    join(ffmpeg, dir, spans, look, &file, live)?;
     prune(dir);
     let took = started.elapsed().as_secs_f64();
     log::info("preview", trace, format!("{} spans ({} new clips) in {took:.1} s", spans.len(), todo.len()));
@@ -192,29 +217,45 @@ mod tests {
     fn nothing_kept_or_an_empty_span_is_refused_before_ffmpeg_runs() {
         let d = temp_dir("bad");
         let nope = Path::new("/nope/ffmpeg");
-        assert!(matches!(render(nope, &d, &[], (640, 360), &|| true, "test"), Err(AppError::Preview(_))));
+        assert!(matches!(render(nope, &d, &[], (640, 360), SW, &|| true, "test"), Err(AppError::Preview(_))));
         let bad = [Span { part: 1, path: "/a.mov".into(), s: 2.0, e: 2.0 }];
-        assert!(matches!(render(nope, &d, &bad, (640, 360), &|| true, "test"), Err(AppError::Preview(_))));
+        assert!(matches!(render(nope, &d, &bad, (640, 360), SW, &|| true, "test"), Err(AppError::Preview(_))));
         assert!(!d.exists(), "nothing written");
+    }
+
+    const SW: Encoder = Encoder::Software;
+
+    fn kept_back_to_back(ff: &Path, enc: Encoder) {
+        let d = temp_dir(&format!("render-{enc:?}"));
+        let a = source(ff, &d.join("src"));
+        let spans: Vec<Span> = [(0.0, 1.5), (2.0, 2.7), (3.3, 6.0)].map(|(s, e)| Span { part: 1, path: a.clone(), s, e }).to_vec();
+        let p = render(ff, &d.join("cache"), &spans, (640, 360), enc, &|| true, "test").unwrap();
+        let last = p.map.last().unwrap();
+        let length = last.at + last.e - last.s;
+        assert!((length - 4.9).abs() < 0.02, "{length}");
+        let (v, s) = lengths(ff, &p.file);
+        assert!((v - length).abs() < 0.05 && (s - length).abs() < 0.05, "{enc:?}: video {v} s, sound {s} s, map {length} s");
+        // An edit that keeps two of the spans renders only the new one.
+        let again = render(ff, &d.join("cache"), &spans[..2], (640, 360), enc, &|| true, "test").unwrap();
+        assert_ne!(again.file, p.file);
+        let clips = std::fs::read_dir(d.join("cache")).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("clip-")).count();
+        assert_eq!(clips, 3, "the clips were reused");
     }
 
     #[test]
     fn a_preview_is_the_kept_spans_back_to_back_with_picture_and_sound_the_same_length() {
         let Some(ff) = ffmpeg() else { return };
-        let d = temp_dir("render");
-        let a = source(&ff, &d.join("src"));
-        let spans: Vec<Span> = [(0.0, 1.5), (2.0, 2.7), (3.3, 6.0)].map(|(s, e)| Span { part: 1, path: a.clone(), s, e }).to_vec();
-        let p = render(&ff, &d.join("cache"), &spans, (640, 360), &|| true, "test").unwrap();
-        let last = p.map.last().unwrap();
-        let length = last.at + last.e - last.s;
-        assert!((length - 4.9).abs() < 0.02, "{length}");
-        let (v, s) = lengths(&ff, &p.file);
-        assert!((v - length).abs() < 0.05 && (s - length).abs() < 0.05, "video {v} s, sound {s} s, map {length} s");
-        // An edit that keeps two of the spans renders only the new one.
-        let again = render(&ff, &d.join("cache"), &spans[..2], (640, 360), &|| true, "test").unwrap();
-        assert_ne!(again.file, p.file);
-        let clips = std::fs::read_dir(d.join("cache")).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("clip-")).count();
-        assert_eq!(clips, 3, "the clips were reused");
+        kept_back_to_back(&ff, SW);
+        kept_back_to_back(&ff, pick_encoder(&ff));
+    }
+
+    #[test]
+    fn this_mac_renders_on_videotoolbox_and_a_broken_ffmpeg_falls_back_to_software() {
+        let Some(ff) = ffmpeg() else { return };
+        assert_eq!(pick_encoder(&ff), Encoder::Hardware, "an Apple Silicon Mac with ffmpeg-static has VideoToolbox");
+        assert_eq!(pick_encoder(Path::new("/nope/ffmpeg")), SW);
+        let d = temp_dir("no-vt");
+        assert_eq!(pick_encoder(&fake_ffmpeg(&d, "exit 1")), SW);
     }
 
     /// For the WebKit measure (updates/2026-11-24 SMOOTH PLAYBACK - OPEN/measure): renders MEASURE_SRC's spans
@@ -227,7 +268,7 @@ mod tests {
         let num = |x: &str| x.parse::<f64>().expect("a number");
         let spans: Vec<Span> = env("MEASURE_SPANS").split(',').map(|x| x.split_once('-').expect("s-e")).map(|(s, e)| Span { part: 1, path: src.clone(), s: num(s), e: num(e) }).collect();
         let (w, h) = env("MEASURE_SIZE").split_once('x').map(|(w, h)| (w.parse().unwrap(), h.parse().unwrap())).expect("WxH");
-        let p = render(&ff, &out, &spans, (w, h), &|| true, "measure").unwrap();
+        let p = render(&ff, &out, &spans, (w, h), pick_encoder(&ff), &|| true, "measure").unwrap();
         std::fs::write(out.join("preview.json"), serde_json::to_string(&p).unwrap()).unwrap();
     }
 
@@ -260,7 +301,7 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(300));
                 wanted.store(false, Ordering::SeqCst);
             });
-            render(&ff, &d.join("cache"), &one_span(), (640, 360), &|| wanted.load(Ordering::SeqCst), "test")
+            render(&ff, &d.join("cache"), &one_span(), (640, 360), SW, &|| wanted.load(Ordering::SeqCst), "test")
         });
         assert_eq!(made.unwrap_err(), AppError::PreviewStale);
         assert!(started.elapsed() < std::time::Duration::from_secs(3), "killed, not waited out: {:?}", started.elapsed());
@@ -272,8 +313,8 @@ mod tests {
         let ff = fake_ffmpeg(&d, "sleep 0.3");
         let spans = one_span();
         std::thread::scope(|s| {
-            let a = s.spawn(|| render(&ff, &d.join("cache"), &spans, (640, 360), &|| true, "test"));
-            let b = s.spawn(|| render(&ff, &d.join("cache"), &spans, (640, 360), &|| true, "test"));
+            let a = s.spawn(|| render(&ff, &d.join("cache"), &spans, (640, 360), SW, &|| true, "test"));
+            let b = s.spawn(|| render(&ff, &d.join("cache"), &spans, (640, 360), SW, &|| true, "test"));
             assert_eq!(a.join().unwrap().unwrap().file, b.join().unwrap().unwrap().file);
         });
         assert!(!d.join("overlaps").exists(), "two ffmpegs ran at once");
@@ -284,7 +325,7 @@ mod tests {
         let d = temp_dir("dedup");
         let a = |s| Span { part: 1, path: "/a.mov".into(), s, e: s + 1.0 };
         let spans = [a(0.0), a(5.0), a(0.0)];
-        assert_eq!(clips_to_make(&d, &spans, (640, 360)).len(), 2);
+        assert_eq!(clips_to_make(&d, &spans, ((640, 360), SW)).len(), 2);
     }
 
     #[test]
@@ -295,7 +336,7 @@ mod tests {
         let (old, new) = (ticket(), ticket());
         assert!(!latest(old) && new > old);
         let spans = [Span { part: 1, path: a, s: 0.0, e: 1.0 }];
-        assert_eq!(render(&ff, &d.join("cache"), &spans, (640, 360), &|| false, "test").unwrap_err(), AppError::PreviewStale);
-        assert!(!d.join("cache").join(plan::preview_name(&spans, (640, 360))).exists());
+        assert_eq!(render(&ff, &d.join("cache"), &spans, (640, 360), SW, &|| false, "test").unwrap_err(), AppError::PreviewStale);
+        assert!(!d.join("cache").join(plan::preview_name(&spans, (640, 360), SW)).exists());
     }
 }

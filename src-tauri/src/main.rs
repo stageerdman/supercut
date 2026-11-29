@@ -194,7 +194,8 @@ async fn preview(session: State<'_, Shared>, spans: Vec<PartSpan>, width: u32, h
     let t = preview::ticket();
     let trace = format!("preview-{t}");
     let made = tauri::async_runtime::spawn_blocking(move || {
-        let made = preview::render(&audio::bundled_ffmpeg(), &preview::dir(), &spans, (width, height), &|| preview::latest(t), &trace);
+        let ff = audio::bundled_ffmpeg();
+        let made = preview::render(&ff, &preview::dir(), &spans, (width, height), preview::encoder(&ff, &trace), &|| preview::latest(t), &trace);
         match &made {
             Err(e) if *e != AppError::PreviewStale => log::error("preview", &trace, e.to_string()),
             _ => {}
