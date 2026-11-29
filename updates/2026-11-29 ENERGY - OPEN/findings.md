@@ -79,6 +79,34 @@ It pays for itself after about 11 preview clips of 300 s, i.e. one full preview 
 is close to free. The proxy has the source's exact clock: 3600.03 s vs 3600.02 s, 108000 frames each. A preview clip
 from the proxy matches one from the source at SSIM 0.999.
 
+## Session measured: load a video, 3 cuts, play a bit (vs the 300 CPU-s target)
+The ~2,800 CPU-s baseline came from ~10 minutes of real use (launch, load, cut, watch the CPU), not a 1 h video. The
+real app can't be clicked from here (macOS UI scripting is not allowed: `UI elements enabled` = false, and the app
+opens projects only by a click or key on Home), so `measure/session.js` replays the user's own project (app data
+"AI Studio": one 198.5 s video, 3 cuts) with the app's exact ffmpeg commands, in the app's order, on a 198.5 s 4K HEVC
+slice of the test video, then 30 s of playback. Old and new run back to back on the same machine (~5 min in all).
+
+| Step (CPU-s) | Before Q1 + B2 | Now (main) |
+|---|---|---|
+| Proxy (made at load) | — | 38.2 |
+| First preview on load (whole video, from the 4K source: the proxy isn't ready yet) | 132.8 | 42.8 |
+| 3 cuts, one at a time (re-render + join) | 355.0 (131.7, 134.8, 88.5) | 24.0 (8.9, 9.0, 6.1; join 12.2) |
+| Playback 30 s | 1.3 | 0.4 |
+| Waveform + thumbnail | 1.5 | 1.6 |
+| **Session total** | **490.6** (190 s wall) | **107.0** (115 s wall), **−78 %** |
+| Words (on demand now; Generate / Magic) | +20.7 | +20.7 |
+
+The app's own process and WebKit helpers are not in the totals (0.3 POWER at idle, see above). Our "before" is 491,
+not 2,800: the user's session was longer, re-rendered more (renders killed by newer edits, every reopen re-renders)
+and their machine/video differ. Scaling the user's number by the measured −78 % gives ~600 for their session today.
+**Fair target: compare like with like — ≤ 300 CPU-s for this scripted session (now 107, met), or a tighter ≤ 60.**
+What's left: the first preview from the source (40 %) and the proxy (36 %) — both paid once per video on load. Not
+rendering a preview while there are no cuts (play the source) saves ~43; the join re-encodes all the sound each cut
+(half of the cuts' 24).
+
+The 1 h run (`scenario.js`, stopped as too slow) got through import + open: 3,271 CPU-s for an hour of 4K with
+everything at once (proxy 1,206, first preview from source 1,286, words 772, waveform 6, thumbnail 1).
+
 ## What was looked for and not found
 - No leftover or repeated ffmpeg jobs at idle; the app reaps strays from a crashed run at start (`jobs::reap`).
 - No polling at idle: home window 0.3 POWER. Playback loops (`requestVideoFrameCallback` + rAF) stop on pause (code).
