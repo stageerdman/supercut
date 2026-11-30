@@ -16,6 +16,7 @@ import { createPlayClock } from './play-clock.js';
 import { createPreviewPlay } from './preview-play.js';
 import { createJumps } from './jumps.js';
 import { playOf } from './media.js';
+import { createFirstFrame } from './first-frame.js';
 import { twinStep, drift, parked, seekLoss, QUIET, TOLERANCE, SEEK_LAG, SETTLE } from './twin-sync.js';
 
 const EPS = 1e-6;
@@ -49,6 +50,7 @@ export function createPlayer(first, on) {
     first.after(twin);
   }
   const preview = on.preview && first.cloneNode ? previewOver(twin ?? first) : null;
+  const firstFrame = createFirstFrame({ log: (m) => globalThis.uiLog?.(m) });
 
   function previewOver(prev) {
     const pv = first.cloneNode(false);
@@ -82,22 +84,26 @@ export function createPlayer(first, on) {
   const part = () => on.parts()[current];
   const len = () => video.duration || part()?.duration || 0;
 
+  /** Point `n` at part `p`'s file; true if that is a new load. */
   function load(n, p) {
     const file = playOf(p);
-    if (n.dataset.path === file) return;
+    if (n.dataset.path === file) return false;
     n.src = convertFileSrc(file);
     n.dataset.path = file;
+    return true;
   }
 
   function show(i, at = 0, play = false) {
     const p = on.parts()[i];
     if (!p) return;
+    firstFrame.cancel();
     current = i;
     shownAt = { i, t: at }; // playing, the line goes there now, not a frame later
-    load(video, p);
+    const fresh = load(video, p);
     const go = () => {
       video.currentTime = at;
       if (play) video.play();
+      else if (fresh) firstFrame.arm(video, at); // a fresh paused load may stay black (first-frame.js)
     };
     video.readyState >= 1 ? go() : video.addEventListener('loadedmetadata', go, { once: true });
     on.onPart(i);
@@ -233,7 +239,7 @@ export function createPlayer(first, on) {
 
   /** Every frame while playing: jump over the cut ahead (and any cut touching it); get the twin ready. */
   function tick() {
-    if (video.paused || !part()) return;
+    if (video.paused || firstFrame.active(video) || !part()) return;
     const id = part().id, cuts = on.cuts(), t = video.currentTime;
     if (hair && !(hair.s <= t && t < hair.e)) hair = null;
     if (hair || !skipTarget(id, t, cuts, len())) return prepare(t);
@@ -252,6 +258,7 @@ export function createPlayer(first, on) {
     const cb = (_, m) => {
       if (m && typeof m.mediaTime === 'number') frameOf.set(n, m.mediaTime);
       n.requestVideoFrameCallback(cb);
+      firstFrame.framed(n);
       if (n === video && !video.paused) tick();
     };
     n.requestVideoFrameCallback(cb);
@@ -315,12 +322,14 @@ export function createPlayer(first, on) {
     on.onTime(shownAt.i, shownAt.t); // the glide's (forward-only) spot, not the coarser raw one
   }
 
-  const playing = () => (preview?.shown ? !preview.element.paused : !video.paused);
+  // A video woken for its first frame plays, but you didn't play it.
+  const playing = () => (preview?.shown ? !preview.element.paused : !video.paused && !firstFrame.active(video));
 
   /** Play from here, or from past the cut the playhead rests in (cutting leaves it there): the preview when it has
    * that spot, else the source with its twin. All cut from here on: nothing plays. */
   function play() {
     if (playing()) return;
+    firstFrame.cancel();
     if (!part()) return video.play();
     const t = video.currentTime, dest = startAt(current, t);
     if (!dest) return;
@@ -351,6 +360,7 @@ export function createPlayer(first, on) {
   }
 
   function pause() {
+    firstFrame.cancel();
     if (preview?.shown) leave(false);
     else video.pause();
   }
@@ -382,8 +392,9 @@ export function createPlayer(first, on) {
     idle(); // the twin's cue was timed to where you were
     on.onTime(current, video.currentTime);
   }, (n) => frameOf.set(n, n.currentTime)); // a hidden one's too: a twin swapped in shows the frame it landed on
-  listen('play', () => { paintPlay(true); loop(++run); startGlide(); });
+  listen('play', () => { if (!firstFrame.active(video)) { paintPlay(true); loop(++run); startGlide(); } });
   listen('pause', () => {
+    if (firstFrame.active(video)) return;
     if (twin && !twin.paused) twin.pause(); // it only plays along while you do
     paintPlay(false);
   });
@@ -430,6 +441,7 @@ export function createPlayer(first, on) {
   /** A seek of yours, made now: the line goes straight there, back too. Taken here, not at 'seeked': a seek of
    * ours still landing (a jump over a cut) would claim that one 'seeked' and hold the line ahead of the picture. */
   function yours() {
+    firstFrame.cancel();
     selfSeek = false;
     hair = null;
     glideClock.reset();
@@ -447,6 +459,7 @@ export function createPlayer(first, on) {
   }
 
   const empty = (n) => {
+    firstFrame.cancel();
     n.pause();
     n.removeAttribute('src');
     delete n.dataset.path;
