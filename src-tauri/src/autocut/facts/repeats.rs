@@ -1,9 +1,10 @@
-//! Repeats inside a line: a phrase of one to four words said again right after itself ("the the",
+//! Repeats inside a line: a phrase of one to six words said again right after itself ("the the",
 //! "I want I want to"). Retakes across lines are `similar::groups`; repeats far apart are style, not stumbles.
 
 use super::Repeat;
 
-const LONGEST: usize = 4;
+/// A restarted sentence is often five or six words before the speaker restarts ("you take the flour and").
+const LONGEST: usize = 6;
 
 /// Each repeat once, longest phrase first where two overlap; positions 1-based.
 pub fn in_line(words: &[String]) -> Vec<Repeat> {
@@ -43,6 +44,13 @@ mod tests {
     #[test]
     fn the_longest_phrase_said_again_wins() {
         assert_eq!(repeats("I want, I want to show you"), [((1, 2), (3, 4))]);
+    }
+
+    #[test]
+    fn each_restart_of_a_sentence_is_a_repeat_even_five_words_long() {
+        // Eval case 02: two false starts, the second five words long, before the full sentence.
+        let got = repeats("You take the you take the flour and you take the flour and sift it");
+        assert_eq!(got, [((1, 3), (4, 6)), ((4, 8), (9, 13))]);
     }
 
     #[test]

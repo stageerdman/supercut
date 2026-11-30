@@ -61,7 +61,7 @@ update site, check Start opens the new build.
 
 ## Status
 - [x] Phase 1 — Token fix
-- [ ] Phase 2 — `keep` goes
+- [x] Phase 2 — `keep` goes
 - [ ] Phase 3 — Pauses are the app's job
 - [ ] Phase 4 — Kinds from the app
 - [ ] Phase 5 — Descriptions
@@ -74,3 +74,10 @@ update site, check Start opens the new build.
 |---|---|---|---|---|---|
 | baseline | 0.994 / 0.980 | 0 / 0 | 4/7 · 6/7 | ~80k | $0.22 |
 | phase 1 | 0.998 / 0.990 | 0 / 0 | 6/7 · 6/7 | ~23k | $0.14 |
+| phase 2 | 0.990 / 0.998 | 0 / 0 | 4/7 · 6/7 | ~22k | $0.12 |
+
+Phase 2 note: the first drop-only run scored 0.984. Claude missed the middle restart in case 02 ("you take
+the flour and"). Cause: the repeat tag only looked at phrases of up to 4 words, so this 5-word restart got no
+`[repeat]` hint. Phase 1 only caught it by luck. Repeats now look at up to 6 words (`facts/repeats.rs`, with a
+test). Run 1 left 08's pauses unshortened because Claude asked for no `shorten_pauses`. Phase 3 fixes that by
+making pauses the app's job.
