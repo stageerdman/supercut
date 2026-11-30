@@ -170,7 +170,7 @@ mod tests {
             r#"cat > /dev/null; echo '{"type":"system","subtype":"init","model":"claude-sonnet-x"}'; echo '{"type":"result","is_error":false,"structured_output":{"drop":[{"id":2,"reason":"earlier take"}]}}'"#,
         );
         let p = run(&bin, &[part(5, RETAKES)], &[], Tighten::Off, "test").unwrap();
-        let cut = Cut { line: 2, part: 5, from: 2, to: 7, s: 1.0, e: 3.4, reason: "earlier take".into(), kind: Kind::Other, source: Source::Claude, instead: Some(3) };
+        let cut = Cut { line: 2, part: 5, from: 2, to: 7, s: 1.0, e: 3.4, reason: "earlier take".into(), kind: Kind::Retake, source: Source::Claude, instead: Some(3) };
         assert_eq!(p.cuts, [cut]);
         assert!(p.notes.is_empty());
         assert_eq!(p.run.unwrap().model.as_deref(), Some("claude-sonnet-x"), "the model id travels from the stream to the record");

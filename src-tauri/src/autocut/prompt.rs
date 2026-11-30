@@ -19,7 +19,7 @@ Leave color out unless the user's rules ask for a note colour (yellow, red, blue
 The app measured some facts and shows them as tags after a line: [filler 2,5] (words 2 and 5 are fillers), \
 [repeat 1-2=3-4] (words 1–2 said again as 3–4), [false start] (likely abandoned, said again next), \
 [pause 1.8 s after word 3] (a long silence mid-sentence, measured on the audio: maybe a stumble). Tags are hints; you judge. \
-Give every drop a kind: retake, false_start, fumble, filler, pause or other. \
+Give every drop a kind: stumble (a false start, fumble or stutter), filler or other; the app marks retakes itself. \
 In lines you keep, you may cut words with cut_words: line, from and to (word positions as counted in that line, from 1), \
 text (exactly those words), kind and reason. Use it for fillers and stutters that add nothing; \
 keep repetition said on purpose for emphasis, and keep fillers that carry meaning. \

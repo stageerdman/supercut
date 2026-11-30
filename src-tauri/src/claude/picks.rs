@@ -24,20 +24,23 @@ impl Picks {
     }
 }
 
-/// What a cut is, so Review can accept or reject a whole kind at once.
+/// What a cut is, so Review can accept or reject a whole kind at once. Retake and pause are the app's to set
+/// (it knows the take groups and the silences); Claude picks one of `KINDS`.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash, Default, PartialOrd, Ord)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Retake,
-    FalseStart,
-    Fumble,
+    /// A false start, a fumble or a stutter. Older answers and traces named the first two apart.
+    #[serde(alias = "false_start", alias = "fumble")]
+    Stumble,
     Filler,
     Pause,
     #[default]
     Other,
 }
 
-pub const KINDS: [&str; 6] = ["retake", "false_start", "fumble", "filler", "pause", "other"];
+/// The kinds Claude may pick.
+pub const KINDS: [&str; 3] = ["stumble", "filler", "other"];
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct Dropped {
@@ -130,9 +133,9 @@ mod tests {
 
     #[test]
     fn a_complete_answer_is_accepted() {
-        let p = parse(json!({"drop": [{"id": 1, "reason": "false start", "kind": "false_start"}]}), &[3, 3, 3]).unwrap();
+        let p = parse(json!({"drop": [{"id": 1, "reason": "false start", "kind": "stumble"}]}), &[3, 3, 3]).unwrap();
         assert!(p.dropped(1) && !p.dropped(2) && !p.dropped(3), "every line not dropped stays");
-        assert_eq!(p.drop[0], Dropped { id: 1, reason: "false start".into(), kind: Kind::FalseStart });
+        assert_eq!(p.drop[0], Dropped { id: 1, reason: "false start".into(), kind: Kind::Stumble });
         assert!(p.check.is_empty() && p.cut_words.is_empty(), "all optional");
     }
 
@@ -140,6 +143,14 @@ mod tests {
     fn an_older_answer_without_kinds_reads_as_other() {
         let p = parse(json!({"keep": [], "drop": [{"id": 1, "reason": "x"}]}), &[1]).unwrap();
         assert_eq!(p.drop[0].kind, Kind::Other);
+    }
+
+    #[test]
+    fn older_kind_names_read_as_stumble_and_claude_picks_only_three() {
+        let d = |id, kind| json!({"id": id, "reason": "x", "kind": kind});
+        let p = parse(json!({"drop": [d(1, "false_start"), d(2, "fumble"), d(3, "retake")]}), &[1, 1, 1]).unwrap();
+        assert_eq!(p.drop.iter().map(|d| d.kind).collect::<Vec<_>>(), [Kind::Stumble, Kind::Stumble, Kind::Retake]);
+        assert_eq!(schema()["properties"]["drop"]["items"]["properties"]["kind"]["enum"], json!(["stumble", "filler", "other"]));
     }
 
     #[test]

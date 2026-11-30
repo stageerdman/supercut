@@ -67,7 +67,7 @@ pub fn cuts(lines: &[Line], parts: &[PartWords], decided: &Decided, groups: &[Ve
     let picks = &decided.picks;
     let dropped: Vec<u32> = picks.drop.iter().map(|d| d.id).collect();
     let mut all = line_cuts(lines, decided, groups);
-    let (words, skipped) = ops::word_cuts(lines, parts, &dropped, &picks.cut_words);
+    let (words, skipped) = ops::word_cuts(lines, parts, &dropped, &picks.cut_words, facts);
     all.extend(words);
     if let Some(rule) = tighten.rule() {
         let pauses = ops::pause_cuts(lines, &facts.pauses, rule, &all);
@@ -78,23 +78,27 @@ pub fn cuts(lines: &[Line], parts: &[PartWords], decided: &Decided, groups: &[Ve
     (all, skipped)
 }
 
-/// One cut per dropped line, in line order.
+/// One cut per dropped line, in line order. A line with another take that stays is a retake, whatever Claude
+/// called it: the app knows the groups.
 fn line_cuts(lines: &[Line], decided: &Decided, groups: &[Vec<u32>]) -> Vec<Cut> {
     let Decided { picks, by_rule } = decided;
     lines
         .iter()
         .filter_map(|l| picks.drop.iter().find(|d| d.id == l.id).map(|d| (l, d)))
-        .map(|(l, d)| Cut {
-            line: l.id,
-            part: l.part,
-            from: l.from,
-            to: l.to,
-            s: l.s,
-            e: l.e,
-            reason: d.reason.clone(),
-            kind: d.kind,
-            source: if by_rule.contains(&l.id) { Source::Rule } else { Source::Claude },
-            instead: kept_take(l.id, picks, groups),
+        .map(|(l, d)| {
+            let instead = kept_take(l.id, picks, groups);
+            Cut {
+                line: l.id,
+                part: l.part,
+                from: l.from,
+                to: l.to,
+                s: l.s,
+                e: l.e,
+                reason: d.reason.clone(),
+                kind: if instead.is_some() { Kind::Retake } else { d.kind },
+                source: if by_rule.contains(&l.id) { Source::Rule } else { Source::Claude },
+                instead,
+            }
         })
         .collect()
 }
@@ -113,7 +117,7 @@ mod tests {
     use crate::claude::picks::WordCut;
 
     fn picks(drop: &[u32]) -> Picks {
-        let drop = drop.iter().map(|&id| Dropped { id, reason: "claude".into(), kind: Kind::Fumble }).collect();
+        let drop = drop.iter().map(|&id| Dropped { id, reason: "claude".into(), kind: Kind::Stumble }).collect();
         Picks { drop, ..Default::default() }
     }
 
@@ -144,7 +148,8 @@ mod tests {
         let groups = [vec![2, 3, 4]];
         let d = keep_last_takes(picks(&[2, 4, 5]), &groups); // Claude kept take 3: the rule moves it to 4
         let got: Vec<_> = line_cuts_of(&parts, &d, &groups).iter().map(|c| (c.line, c.source, c.instead, c.kind)).collect();
-        assert_eq!(got, [(2, Source::Claude, Some(4), Kind::Fumble), (3, Source::Rule, Some(4), Kind::Retake), (5, Source::Claude, None, Kind::Fumble)]);
+        // Claude called take 2 a stumble; another take stays, so the app calls it a retake.
+        assert_eq!(got, [(2, Source::Claude, Some(4), Kind::Retake), (3, Source::Rule, Some(4), Kind::Retake), (5, Source::Claude, None, Kind::Stumble)]);
     }
 
     #[test]
@@ -163,7 +168,7 @@ mod tests {
         let facts = Facts { pauses: vec![Pause { part: 1, line: 2, after_word: None, s: 2.4, e: 4.0 }], ..Default::default() };
         let d = Decided { picks: p, by_rule: vec![] };
         let (got, skipped) = cuts(&split(&parts), &parts, &d, &[], &facts, Tighten::Natural);
-        assert_eq!(got.iter().map(|c| (c.line, c.kind)).collect::<Vec<_>>(), [(1, Kind::Fumble), (2, Kind::Filler), (2, Kind::Pause)]);
+        assert_eq!(got.iter().map(|c| (c.line, c.kind)).collect::<Vec<_>>(), [(1, Kind::Stumble), (2, Kind::Filler), (2, Kind::Pause)]);
         assert!(skipped.is_empty());
         assert_eq!(got[2].source, Source::Rule, "the user's setting cut the pause, not Claude");
         assert_eq!(cuts(&split(&parts), &parts, &d, &[], &facts, Tighten::Off).0.len(), 2, "off keeps every pause");
@@ -193,9 +198,9 @@ mod tests {
     #[test]
     fn dropped_lines_become_cuts_with_word_ranges_and_times() {
         let parts = [part(1, "Take one. Take two."), part(2, "Bye now.")];
-        let dropped = vec![Dropped { id: 3, reason: "fumble".into(), kind: Kind::Fumble }, Dropped { id: 1, reason: "earlier take".into(), kind: Kind::Retake }];
+        let dropped = vec![Dropped { id: 3, reason: "fumble".into(), kind: Kind::Stumble }, Dropped { id: 1, reason: "earlier take".into(), kind: Kind::Other }];
         let d = Decided { picks: Picks { drop: dropped, ..Default::default() }, by_rule: vec![] };
         let cut = |line, part, reason: &str, kind| Cut { line, part, from: 0, to: 2, s: 0.0, e: 0.9, reason: reason.into(), kind, source: Source::Claude, instead: None };
-        assert_eq!(line_cuts_of(&parts, &d, &[]), [cut(1, 1, "earlier take", Kind::Retake), cut(3, 2, "fumble", Kind::Fumble)]);
+        assert_eq!(line_cuts_of(&parts, &d, &[]), [cut(1, 1, "earlier take", Kind::Other), cut(3, 2, "fumble", Kind::Stumble)], "outside a group, Claude's kind stands");
     }
 }

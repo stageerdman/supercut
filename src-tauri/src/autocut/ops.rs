@@ -2,7 +2,7 @@
 //! The app turns both into exact times from the words and the real pauses, and refuses what doesn't fit.
 
 use super::decide::{Cut, Source};
-use super::facts::{self, Pause};
+use super::facts::{self, Facts, Pause};
 use super::lines::{Line, PartWords};
 use super::tighten::ShortenPauses;
 use crate::claude::picks::{Kind, WordCut};
@@ -11,12 +11,15 @@ use crate::claude::picks::{Kind, WordCut};
 const MIN_KEEP_S: f64 = 0.15;
 
 /// Word cuts that pass, plus a warning per one refused (a dropped line, or words that aren't what Claude read).
-pub fn word_cuts(lines: &[Line], parts: &[PartWords], dropped: &[u32], asked: &[WordCut]) -> (Vec<Cut>, Vec<String>) {
+/// Words the app tagged as fillers are a filler cut, whatever Claude called them.
+pub fn word_cuts(lines: &[Line], parts: &[PartWords], dropped: &[u32], asked: &[WordCut], facts: &Facts) -> (Vec<Cut>, Vec<String>) {
     let mut cuts = Vec::new();
     let mut skipped = Vec::new();
     for wc in asked {
         let line = lines.iter().find(|l| l.id == wc.line).expect("picks::parse checked the line");
+        let tagged = facts.of_line(wc.line).is_some_and(|f| (wc.from..=wc.to).all(|w| f.fillers.contains(&w)));
         match word_cut(line, parts, dropped, wc) {
+            Ok(cut) if tagged => cuts.push(Cut { kind: Kind::Filler, ..cut }),
             Ok(cut) => cuts.push(cut),
             Err(why) => skipped.push(format!("Skipped “{}” in line {}: {why}", wc.text, wc.line)),
         }
@@ -77,18 +80,28 @@ mod tests {
     #[test]
     fn a_word_cut_takes_the_words_times() {
         let parts = [part(1, "Hi. So um we start.")]; // "So" 0.5 · "um" 1.0–1.4
-        let (cuts, skipped) = word_cuts(&split(&parts), &parts, &[], &[ask(2, 2, 2, "um")]);
+        let (cuts, skipped) = word_cuts(&split(&parts), &parts, &[], &[ask(2, 2, 2, "um")], &Facts::default());
         assert!(skipped.is_empty());
         assert_eq!((cuts[0].from, cuts[0].to, cuts[0].s, cuts[0].e, cuts[0].kind), (2, 3, 1.0, 1.4, Kind::Filler));
+    }
+
+    #[test]
+    fn tagged_fillers_are_a_filler_cut_whatever_claude_called_them() {
+        let parts = [part(1, "So um we we start.")];
+        let facts = Facts { lines: vec![facts::LineFacts { line: 1, fillers: vec![2], ..Default::default() }], ..Default::default() };
+        let other = |from, to, text| WordCut { kind: Kind::Other, ..ask(1, from, to, text) };
+        let (cuts, _) = word_cuts(&split(&parts), &parts, &[], &[other(2, 2, "um"), other(3, 3, "we")], &facts);
+        assert_eq!(cuts.iter().map(|c| c.kind).collect::<Vec<_>>(), [Kind::Filler, Kind::Other], "an untagged word keeps Claude's kind");
     }
 
     #[test]
     fn a_word_cut_that_names_other_words_or_a_dropped_line_is_skipped() {
         let parts = [part(1, "So um we start.")];
         let lines = split(&parts);
-        let (cuts, skipped) = word_cuts(&lines, &parts, &[], &[ask(1, 3, 3, "um")]);
+        let none = Facts::default();
+        let (cuts, skipped) = word_cuts(&lines, &parts, &[], &[ask(1, 3, 3, "um")], &none);
         assert!(cuts.is_empty() && skipped[0].contains("different"), "{skipped:?}");
-        let (cuts, skipped) = word_cuts(&lines, &parts, &[1], &[ask(1, 2, 2, "um,")]);
+        let (cuts, skipped) = word_cuts(&lines, &parts, &[1], &[ask(1, 2, 2, "um,")], &none);
         assert!(cuts.is_empty() && skipped[0].contains("whole line"), "{skipped:?}");
     }
 
