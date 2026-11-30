@@ -1,0 +1,75 @@
+# AI TOOLS — update v2: apply the tool review
+
+Feature: [H] AI Tools. v1 (`update v1.md`) built the toolset; Elon's review (`review-tools.md`) judged it tool by
+tool. v2 applies those verdicts, one phase at a time.
+
+## Goal
+Magic's AI edits properly with the right context and fewer, clearer tools: every tool it sees has a plain
+description of when and how to use it, the app does what it can measure itself, and each call costs less.
+
+## Top rule
+Never break editing. Existing cuts, undo, Review, notes and export keep working. Every phase ends with
+`npm test` green **and** `EVAL_RUNS=2 npm run eval` with **wrong = 0, broken = 0** and accuracy not below the
+baseline (0.987 mean of 0.994 / 0.980). A drop gets fixed before the next phase starts.
+
+## Phases
+
+### Phase 1 — Token fix (`claude/ask.rs`)
+`--system-prompt` instead of `--append-system-prompt`; add `--setting-sources ""` and `--disable-slash-commands`.
+Measured in the spike: 8,907 → 2,273 context tokens per turn, same keep/drop set.
+**Tests:** the args test asserts the three flags (and still no `--bare`). Eval: tokens down, accuracy holds.
+
+### Phase 2 — `keep` goes: kept = not dropped (`claude/picks.rs`, `decide.rs`)
+Schema loses `keep`. `parse` checks drop ids are known and once each; every other line stays. The last-take
+rule works from "not dropped". Removes the "decided [..] for sentences 1–N" failure.
+**Tests:** a missing line now stays (no error); unknown or doubled drop ids are refused; the last-take rule
+tests keep passing on drop-only answers.
+
+### Phase 3 — Pauses become the app's job (`ops.rs`, `prompt.rs`, settings)
+`shorten_pauses` leaves the schema and RULES. The app tightens pauses from the user's setting
+("Tighten pauses": off / natural 1.0 → 0.4 s / tight 0.6 → 0.25 s; default natural), saved next to the
+custom rules. Pause tags shown to Claude: only silences ≥ 1.5 s inside a sentence, as a stumble hint.
+**Tests:** each setting gives the right pause cuts; pause cuts still skip dropped lines and other cuts; the
+setting round-trips on disk; only long mid-sentence pauses are tagged. Eval: pauses cut ≥ baseline.
+
+### Phase 4 — Kinds from the app (`picks::Kind`, `decide.rs`)
+App sets `retake` (line in a take group), `filler` (tagged filler), `pause`. Claude picks only
+`stumble / filler / other`; `false_start` and `fumble` read as `stumble` (old answers and traces still load).
+**Tests:** kind mapping per source; old kind names still parse.
+
+### Phase 5 — Clear descriptions, one fact per thing (`picks::schema`, `prompt.rs`, `facts`)
+A `description` on every schema field (texts from the review), RULES trimmed by the same amount. `[false start]`
+tag folded into the group list ("2, 3 (2 broken off)"). Repeats: the stutter-vs-emphasis line. Check: "don't
+flag emphasis you kept".
+**Tests:** every schema field has a description; the group list marks broken-off takes; RULES still carry
+the check rarity rules and custom rules still win.
+
+### Phase 6 — `cut_fillers` (`picks.rs`, `ops.rs`)
+`cut_fillers: true` makes the app cut every tagged filler in a kept line; `keep_words` lists the exceptions.
+Claude stops echoing each "um" in `cut_words`.
+**Tests:** tagged fillers become filler cuts; exceptions stay; a filler in a dropped line isn't cut twice.
+Eval: filler cases still right, output tokens down.
+
+### Phase 7 — Dry run tells the truth, and shows
+"Edge inside speech" only for line and pause cuts (a word cut is inside speech by design). The done line in
+the app shows the totals.
+**Tests:** a filler cut gives no warning; a line cut ending mid-speech does. JS: the done line text.
+
+### Phase 8 — Release
+Update the docs (README of eval, v1 notes on repeats), bump the version, `npm run install-app`, release on the
+update site, check Start opens the new build.
+
+## Status
+- [ ] Phase 1 — Token fix
+- [ ] Phase 2 — `keep` goes
+- [ ] Phase 3 — Pauses are the app's job
+- [ ] Phase 4 — Kinds from the app
+- [ ] Phase 5 — Descriptions
+- [ ] Phase 6 — `cut_fillers`
+- [ ] Phase 7 — Dry run
+- [ ] Phase 8 — Release
+
+## Eval log
+| after | accuracy (runs) | wrong / broken | pauses | tokens / run | $ / run |
+|---|---|---|---|---|---|
+| baseline | 0.994 / 0.980 | 0 / 0 | 4/7 · 6/7 | ~80k | $0.22 |
