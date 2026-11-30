@@ -33,6 +33,7 @@ import { createPreview } from './ui/preview.js';
 import { createRulesStore, mountRules } from './ui/rules.js';
 import { mountUsage } from './ui/usage.js';
 import { mountDebugReport } from './ui/debug-report.js';
+import { mountTighten } from './ui/tighten.js';
 import { createClaudeSetup } from './ui/claude-setup.js';
 import { emptyTrace, newRun, withRun, renameTracePart } from './ui/trace.js';
 import { learningLog, learningClips } from './ui/learning.js';
@@ -343,13 +344,15 @@ async function leaveProject() {
 getCurrentWindow().onCloseRequested(leaveProject);
 
 // Your rules (gear, ⌘,). Pressing Magic Cut closes the panel and saves first, so a rule typed a second ago is used.
-// Below the rules, the panel stacks Usage and Help (design/settings.md); each fills in when the panel opens.
+// Below the rules, the panel stacks Tighten pauses, Usage and Help (design/settings.md); each fills in when the
+// panel opens.
+const tighten = mountTighten(invoke);
 const usage = mountUsage(invoke);
 const help = mountDebugReport(invoke);
-$('rules-panel').append(usage.node, help.node);
+$('rules-panel').append(tighten.node, usage.node, help.node);
 const rules = mountRules({ gear: $('rules-gear'), panel: $('rules-panel'), box: $('rules-box') }, createRulesStore(invoke), {
   onError: showBanner,
-  onOpen: () => usage.refresh(),
+  onOpen: () => { tighten.refresh(); usage.refresh(); },
   onClose: () => help.reset(),
 });
 const pressMagic = () => rules.close().then((saved) => saved && magic.press());

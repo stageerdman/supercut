@@ -62,7 +62,7 @@ update site, check Start opens the new build.
 ## Status
 - [x] Phase 1 — Token fix
 - [x] Phase 2 — `keep` goes
-- [ ] Phase 3 — Pauses are the app's job
+- [x] Phase 3 — Pauses are the app's job
 - [ ] Phase 4 — Kinds from the app
 - [ ] Phase 5 — Descriptions
 - [ ] Phase 6 — `cut_fillers`
@@ -75,9 +75,16 @@ update site, check Start opens the new build.
 | baseline | 0.994 / 0.980 | 0 / 0 | 4/7 · 6/7 | ~80k | $0.22 |
 | phase 1 | 0.998 / 0.990 | 0 / 0 | 6/7 · 6/7 | ~23k | $0.14 |
 | phase 2 | 0.990 / 0.998 | 0 / 0 | 4/7 · 6/7 | ~22k | $0.12 |
+| phase 3 | 0.988 / 0.998 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.11 |
 
 Phase 2 note: the first drop-only run scored 0.984. Claude missed the middle restart in case 02 ("you take
 the flour and"). Cause: the repeat tag only looked at phrases of up to 4 words, so this 5-word restart got no
 `[repeat]` hint. Phase 1 only caught it by luck. Repeats now look at up to 6 words (`facts/repeats.rs`, with a
 test). Run 1 left 08's pauses unshortened because Claude asked for no `shorten_pauses`. Phase 3 fixes that by
 making pauses the app's job.
+
+Phase 3 note: the setting lives in Settings (gear) as "Tighten pauses" and in `tighten.json` beside
+`rules.json`; each run's trace records which one was used. Pause cuts now say `source: rule`. The eval runs on
+the default (natural), so pauses are 6/7 on every run: the one missed is case 08's 0.6 s pause, which only
+"tight" would cut. The first run missed case 02's "Then the eggs go." restart and one filler (0.988); the
+second scored 0.998 with nothing missed.

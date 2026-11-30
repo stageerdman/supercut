@@ -1,4 +1,4 @@
-// Settings sections (Usage, Help) and Claude setup, with fakes: no window, no Rust.
+// Settings sections (Tighten pauses, Usage, Help) and Claude setup, with fakes: no window, no Rust.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeDocument } from './fake-dom.mjs';
@@ -8,6 +8,7 @@ import { mountDebugReport, reportRef, FAILED, HINT } from '../src/ui/debug-repor
 import { setupBanner, createClaudeWait, createClaudeSetup, POLL_MS, GIVE_UP_MS } from '../src/ui/claude-setup.js';
 import { createMagic } from '../src/ui/magic.js';
 import { createRulesStore, mountRules } from '../src/ui/rules.js';
+import { mountTighten, CHOICES as TIGHTEN_CHOICES, HINT as TIGHTEN_HINT, FAILED as TIGHTEN_FAILED } from '../src/ui/tighten.js';
 
 globalThis.document = makeDocument();
 const tick = () => new Promise((r) => setImmediate(r));
@@ -121,6 +122,32 @@ test('debug report: sending, sent with a ref, failed, reset', async () => {
   assert.equal(status.textContent, '');
 });
 
+// ---------- Tighten pauses ----------
+
+test('tighten: refresh shows the saved choice, a change saves it, a failed save says so', async () => {
+  const calls = [];
+  let fail = false;
+  const t = mountTighten(async (cmd, args) => {
+    calls.push([cmd, args]);
+    if (fail) throw 'disk';
+    return cmd === 'get_tighten' ? 'off' : args.tighten;
+  });
+  assert.deepEqual(t.select.children.map((o) => o.value), TIGHTEN_CHOICES.map(([v]) => v));
+  assert.equal(t.select.getAttribute('aria-labelledby'), 'tighten-title');
+  await t.refresh();
+  assert.equal(t.select.value, 'off');
+  t.select.value = 'tight';
+  await t.select.onchange();
+  assert.deepEqual(calls.at(-1), ['save_tighten', { tighten: 'tight' }]);
+  assert.ok(t.node.textContent.includes(TIGHTEN_HINT));
+
+  fail = true;
+  const err = console.error; console.error = () => {};
+  await t.select.onchange();
+  console.error = err;
+  assert.ok(t.node.textContent.includes(TIGHTEN_FAILED));
+});
+
 // ---------- The panel: rules + sections ----------
 
 test('settings panel: opening refreshes Usage, closing clears Help', async () => {
@@ -148,10 +175,10 @@ test('settings: every command the sections call is registered in Rust', async ()
   const root = new URL('../', import.meta.url);
   const handlers = (await readFile(new URL('src-tauri/src/main.rs', root), 'utf8')).match(/generate_handler!\[([^\]]*)\]/)[1];
   const used = [];
-  for (const f of ['usage.js', 'debug-report.js', 'claude-setup.js']) {
+  for (const f of ['usage.js', 'debug-report.js', 'claude-setup.js', 'tighten.js']) {
     used.push(...[...(await readFile(new URL(`src/ui/${f}`, root), 'utf8')).matchAll(/invoke\('(\w+)'/g)].map((m) => m[1]));
   }
-  assert.deepEqual([...new Set(used)].sort(), ['claude_setup', 'claude_status', 'send_debug_report', 'token_usage']);
+  assert.deepEqual([...new Set(used)].sort(), ['claude_setup', 'claude_status', 'get_tighten', 'save_tighten', 'send_debug_report', 'token_usage']);
   for (const cmd of used) assert.match(handlers, new RegExp(`\\b${cmd}\\b`), cmd);
 });
 
