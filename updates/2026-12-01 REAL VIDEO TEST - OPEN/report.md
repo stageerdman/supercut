@@ -34,7 +34,11 @@ Every run kept the doubles that are emphasis or agreement: "Ne, ne.", "Jo, jo.",
    "…necháme na zítra v takovém případě. ⟦Dobře, tak já jsem to připravím večer.⟧ Tak já. Tak. Hezký večer…"
    The 2-word fragment "Tak já." matches 2 of its 2 words in the full sentence, so the lines are grouped as takes.
    Claude kept the sentence and dropped the fragment (right); `keep_last_takes` (decide.rs) then swapped them, because
-   the last take always wins. **Fix needed:** don't hand the keep to a last take much shorter than the take Claude kept.
+   the last take always wins. **Fixed:** the rule no longer hands the keep to a last take with under half the words of
+   the take Claude kept; Claude's choice stands (test `a_short_fragment_last_does_not_overrule_a_full_sentence`).
+   Eval after the fix, 2 runs: 0 wrong, 0 broken; 0.990 and 0.982. Each run had one retake Claude kept both copies of
+   (02 "Then the eggs go." / 01 "…the mic, honestly."). In both, the last take is the longer one, so the fix can't
+   be the cause. It's Claude giving different answers from run to run.
 2. **Two people greeting each other** (s1027 run 2): "⟦Dobrý den.⟧ Dobrý den." — Claude cut one and itself noted
    "could be two people greeting". Conversations with 2 speakers need speaker turns (no diarization today).
 

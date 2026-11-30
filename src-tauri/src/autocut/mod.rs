@@ -70,7 +70,7 @@ pub fn propose(
     let (schema, system, transcript) = (picks::schema(), prompt::system(custom_rules), prompt::transcript(&lines, &groups, &facts));
     let Reply { answer, model, usage } = ask_claude(&Ask { prompt: &transcript, system: &system, schema: &schema })?;
     let sizes: Vec<usize> = lines.iter().map(|l| facts::words_of(l).len()).collect();
-    let decided = decide::keep_last_takes(picks::parse(answer.clone(), &sizes)?, &groups);
+    let decided = decide::keep_last_takes(picks::parse(answer.clone(), &sizes)?, &groups, &lines);
     let (cuts, skipped) = decide::cuts(&lines, parts, &decided, &groups, &facts, tighten);
     let dry_run = dry_run::check(&cuts, skipped, parts);
     let notes = notes::notes(&lines, &decided.picks.check);

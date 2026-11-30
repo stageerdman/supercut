@@ -55,14 +55,21 @@ pub struct Decided {
 }
 
 /// In a group where Claude kept some take but not the last one, its latest kept take
-/// hands the keep to the last take.
-pub fn keep_last_takes(mut picks: Picks, groups: &[Vec<u32>]) -> Decided {
+/// hands the keep to the last take — unless the last take is a fragment: under half the kept take's words
+/// ("Tak já." after a full sentence is a trailing start, not a retake). Then Claude's choice stands.
+pub fn keep_last_takes(mut picks: Picks, groups: &[Vec<u32>], lines: &[Line]) -> Decided {
+    let words = |id: u32| lines.iter().find(|l| l.id == id).map(|l| l.to - l.from);
     let mut by_rule = Vec::new();
     for group in groups {
         let last = *group.last().expect("groups have two or more takes");
         let Some(&latest_kept) = group.iter().rev().find(|&&id| !picks.dropped(id)) else { continue };
         if latest_kept == last {
             continue;
+        }
+        if let (Some(last_n), Some(kept_n)) = (words(last), words(latest_kept)) {
+            if last_n * 2 < kept_n {
+                continue;
+            }
         }
         picks.drop.retain(|d| d.id != last);
         picks.drop.push(Dropped { id: latest_kept, reason: EARLIER_TAKE.into(), kind: Kind::Retake });
@@ -149,7 +156,7 @@ mod tests {
 
     #[test]
     fn an_earlier_take_kept_over_the_last_is_swapped() {
-        let d = keep_last_takes(picks(&[3]), &[vec![2, 3]]);
+        let d = keep_last_takes(picks(&[3]), &[vec![2, 3]], &[]);
         assert_eq!(sorted(&d), [2]);
         assert_eq!(d.picks.drop[0].reason, EARLIER_TAKE);
         assert_eq!(d.by_rule, [2], "the rule, not Claude, dropped take 2");
@@ -160,7 +167,7 @@ mod tests {
         // Lines: 1 "Hi." · 2, 3, 4 three takes · 5 "Um." (a fumble outside any group).
         let parts = [part(1, "Hi. Take a. Take b. Take c. Um.")];
         let groups = [vec![2, 3, 4]];
-        let d = keep_last_takes(picks(&[2, 4, 5]), &groups); // Claude kept take 3: the rule moves it to 4
+        let d = keep_last_takes(picks(&[2, 4, 5]), &groups, &split(&parts)); // Claude kept take 3: the rule moves it to 4
         let got: Vec<_> = line_cuts_of(&parts, &d, &groups).iter().map(|c| (c.line, c.source, c.instead, c.kind)).collect();
         // Claude called take 2 a stumble; another take stays, so the app calls it a retake.
         assert_eq!(got, [(2, Source::Claude, Some(4), Kind::Retake), (3, Source::Rule, Some(4), Kind::Retake), (5, Source::Claude, None, Kind::Stumble)]);
@@ -170,7 +177,7 @@ mod tests {
     fn no_take_stays_when_claude_drops_them_all() {
         let parts = [part(1, "Take a. Take b.")];
         let groups = [vec![1, 2]];
-        let d = keep_last_takes(picks(&[1, 2]), &groups);
+        let d = keep_last_takes(picks(&[1, 2]), &groups, &[]);
         assert!(line_cuts_of(&parts, &d, &groups).iter().all(|c| c.instead.is_none()));
     }
 
@@ -189,24 +196,39 @@ mod tests {
     }
 
     #[test]
+    fn a_short_fragment_last_does_not_overrule_a_full_sentence() {
+        // Real call: Claude kept the full sentence (7 words) and dropped the trailing fragment (2 words).
+        let lines = split(&[part(1, "Dobře, tak já jsem to připravím večer. Tak já.")]);
+        let d = keep_last_takes(picks(&[2]), &[vec![1, 2]], &lines);
+        assert_eq!(sorted(&d), [2]);
+        assert!(d.by_rule.is_empty(), "Claude's choice stands");
+    }
+
+    #[test]
+    fn a_retake_of_half_the_words_or_more_still_wins() {
+        let lines = split(&[part(1, "Then the eggs go in the pan. Then the eggs go.")]);
+        assert_eq!(sorted(&keep_last_takes(picks(&[2]), &[vec![1, 2]], &lines)), [1]);
+    }
+
+    #[test]
     fn claudes_choice_stands_when_it_kept_the_last_take() {
-        assert_eq!(sorted(&keep_last_takes(picks(&[1, 2]), &[vec![1, 2, 3]])), [1, 2]);
+        assert_eq!(sorted(&keep_last_takes(picks(&[1, 2]), &[vec![1, 2, 3]], &[])), [1, 2]);
     }
 
     #[test]
     fn claude_may_keep_both_when_they_only_sound_alike() {
-        assert!(sorted(&keep_last_takes(picks(&[]), &[vec![1, 2]])).is_empty());
+        assert!(sorted(&keep_last_takes(picks(&[]), &[vec![1, 2]], &[])).is_empty());
     }
 
     #[test]
     fn claude_may_drop_every_take() {
-        assert_eq!(sorted(&keep_last_takes(picks(&[1, 2]), &[vec![1, 2]])), [1, 2]);
+        assert_eq!(sorted(&keep_last_takes(picks(&[1, 2]), &[vec![1, 2]], &[])), [1, 2]);
     }
 
     #[test]
     fn of_three_takes_the_latest_kept_one_moves_to_the_last() {
         // Claude kept takes 1 and 2: it wanted two lines; the rule keeps 1 and 3.
-        assert_eq!(sorted(&keep_last_takes(picks(&[3]), &[vec![1, 2, 3]])), [2]);
+        assert_eq!(sorted(&keep_last_takes(picks(&[3]), &[vec![1, 2, 3]], &[])), [2]);
     }
 
     #[test]
