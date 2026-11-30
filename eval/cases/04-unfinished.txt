@@ -1,0 +1,7 @@
+# Unfinished phrases: a thought trails off and is never finished or said again; a good editor cuts the abandoned bits and keeps every finished sentence.
+The new update changes how projects are saved. [0.4]
+{And the reason we did that is because the old way was} [1.4]
+Every project now lives in one folder you can move anywhere. [0.4]
+You can also back it up with one click. [0.4]
+{Which is nice if you, well, if} [1.2]
+Let me show you where the button is.

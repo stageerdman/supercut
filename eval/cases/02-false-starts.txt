@@ -1,0 +1,6 @@
+# False starts: a sentence begun, dropped and started again; the dropped start goes, the full one stays.
+Okay so this is the recipe my grandmother used to make every Sunday. [0.4]
+{You take the} [0.4] {you take the flour and} [0.4] you take the flour and sift it twice into a big bowl. [0.4]
+{Then the eggs go.} [0.4] Then you crack three eggs right into the middle. [0.4]
+{It's really} [0.4] it's really important that the butter is cold. [0.4]
+Mix it with your hands until it looks like sand.

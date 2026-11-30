@@ -5,6 +5,8 @@
 
 pub mod decide;
 pub mod dry_run;
+#[cfg(test)]
+mod eval;
 pub mod facts;
 pub mod lines;
 #[cfg(test)]

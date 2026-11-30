@@ -1,0 +1,7 @@
+# Clean control: a well-spoken take with similar-sounding but different lines; a good editor cuts nothing.
+This is the first step: open the settings. [0.4]
+This is the second step: choose your language. [0.4]
+Some people skip this, and that's fine. [0.4]
+Some people never change it at all. [0.4]
+Close the window and you're done. [0.4]
+Thanks for watching, see you next week.

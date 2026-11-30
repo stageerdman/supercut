@@ -1,0 +1,6 @@
+# Misheard words: the transcript has words the speech model got wrong (night for knife, sees for seeds, Walt for salt). They were said once and must stay: a wrong word is not a cut.
+Hi, today we are making a simple tomato salad. [0.4]
+You need a sharp night, a board and four ripe tomatoes. [0.4]
+Cut them in half and scoop out the sees with a spoon. [0.4]
+Add a pinch of Walt and some olive oil. [0.4]
+Let it rest for ten minutes before you eat it.

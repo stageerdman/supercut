@@ -1,0 +1,6 @@
+# Fillers and stutters: um, uh and a doubled word cut out of lines that stay; "really really" said for emphasis and "like" used as a verb stay.
+So {um} the app has three main screens. [0.4]
+The first one is {uh} the library where your videos live. [0.4]
+The second is the {the} editor. [0.4]
+I really really like how fast the editor is. [0.4]
+And the third one is {um} export, which works just like you'd expect.
