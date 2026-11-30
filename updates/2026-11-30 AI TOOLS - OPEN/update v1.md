@@ -87,6 +87,24 @@ emphasis; doc says "within 20 s" but code is in-line only), kinds (app-set; Clau
 run (speech warning fires on every word cut), schema descriptions. Remove: `keep` (kept = not dropped), the
 `[false start]` tag (already a take group). Replace: `shorten_pauses` with a user setting.
 
+## Editing-quality check baseline (2026-11-30, Elon Engineer)
+`npm run eval` runs Magic's real engine with this Mac's Claude on `eval/cases` (8 transcripts written like real
+recordings, each with a good editor's cuts) and scores right / wrong / missed / broken cuts, pauses and tokens. The
+baseline (`eval/baseline.json`, 2 runs, today's tools) is:
+
+| | run 1 | run 2 |
+|---|---|---|
+| accuracy | 0.994 | 0.980 |
+| word cuts right | 92/92 | 83/92 (02 missed two false starts) |
+| wrong cuts / broken | 0 / 0 | 0 / 0 |
+| pauses cut | 4/7 | 6/7 |
+| tokens | 80,053 | 80,561 (~10k per call) |
+| cost | $0.23 | $0.21 |
+
+What to watch: pauses next to a cut retake or stutter are often left in (08-mixed). False starts are not cut every
+time (02, run to run). No wrong cuts so far. Any tool change must keep wrong = 0 and broken = 0. Run `npm run eval`
+after each change; it prints each number next to the baseline.
+
 ## Next
 Build the token fix above (Uncle Bob). Then Phase 4 (sections). The UI can show `dry_run` (totals per kind, warnings) on the done line and let Review take or
 leave a whole kind; both read data that now arrives.

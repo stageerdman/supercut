@@ -156,12 +156,41 @@ impl Score {
     }
 }
 
+/// The same word said twice in a row ("the the") gives the same video whichever copy goes, so within
+/// such a run the editor's cuts are lined up with the copies that went before scoring.
+fn line_up_repeats(u: &[Unit], went: &[bool]) -> Vec<bool> {
+    let mut expect: Vec<bool> = u.iter().map(|x| x.cut).collect();
+    let norm = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let words: Vec<usize> = (0..u.len()).filter(|&i| u[i].word.is_some()).collect();
+    let mut a = 0;
+    while a < words.len() {
+        let key = norm(u[words[a]].word.as_deref().unwrap());
+        let mut b = a + 1;
+        while b < words.len() && norm(u[words[b]].word.as_deref().unwrap()) == key {
+            b += 1;
+        }
+        let run = &words[a..b];
+        let mut left = run.iter().filter(|&&i| u[i].cut).count();
+        for pass_went in [true, false] {
+            for &i in run.iter().filter(|&&i| went[i] == pass_went) {
+                expect[i] = left > 0;
+                left = left.saturating_sub(1);
+            }
+        }
+        a = b;
+    }
+    expect
+}
+
 pub fn score(case: &Case, cuts: &[Cut]) -> Score {
     let mut sc = Score::default();
     let u = &case.units;
+    let shares: Vec<f64> = u.iter().map(|x| covered(x.s, x.e, cuts) / (x.e - x.s)).collect();
+    let expect = line_up_repeats(u, &shares.iter().map(|&s| s >= 0.5).collect::<Vec<_>>());
     for (i, unit) in u.iter().enumerate() {
-        let share = covered(unit.s, unit.e, cuts) / (unit.e - unit.s);
+        let share = shares[i];
         let went = share >= 0.5;
+        let unit = &Unit { cut: expect[i], ..unit.clone() };
         match &unit.word {
             Some(w) => {
                 if unit.cut { sc.to_cut += 1 } else { sc.to_keep += 1 }
@@ -179,7 +208,7 @@ pub fn score(case: &Case, cuts: &[Cut]) -> Score {
                 }
             }
             None => {
-                let next_to_a_cut = [i.checked_sub(1), Some(i + 1)].iter().flatten().any(|&j| u.get(j).is_some_and(|n| n.cut && n.word.is_some()));
+                let next_to_a_cut = [i.checked_sub(1), Some(i + 1)].iter().flatten().any(|&j| u.get(j).is_some_and(|n| expect[j] && n.word.is_some()));
                 if next_to_a_cut && !unit.cut {
                     continue;
                 }
@@ -428,6 +457,17 @@ mod tests {
         let c = parse("t", "One. {[2.0]} Two.");
         assert_eq!(score(&c, &[cut(0.5, 1.6)]).pauses_right, 1);
         assert_eq!(score(&c, &[cut(0.5, 1.0)]).pauses_missed, 1);
+    }
+
+    #[test]
+    fn either_copy_of_a_doubled_word_may_go() {
+        let c = parse("t", "is the {the} editor.");
+        let s = score(&c, &[cut(0.4, 0.7)]);
+        assert_eq!((s.right, s.wrong, s.missed), (1, 0, 0), "cutting the first 'the' gives the same video");
+        let s = score(&c, &[cut(0.4, 1.1)]);
+        assert_eq!((s.right, s.wrong), (1, 1), "cutting both is still one too many");
+        let s = score(&parse("t", "really really like"), &[cut(0.0, 0.3)]);
+        assert_eq!(s.wrong, 1, "a repeat the editor keeps must stay");
     }
 
     #[test]

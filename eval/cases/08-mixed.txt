@@ -1,0 +1,7 @@
+# Mixed, harder: a mid-sentence correction, a stutter inside a kept line, repetition used on purpose (must stay), a retake split by a long pause, and a dead stretch of silence.
+Three things make a good thumbnail. [0.4]
+It's bright. It's simple. It's readable. [0.4]
+First, set the contrast to {forty, sorry,} fourteen percent above normal. [0.4]
+Second, {use} {[0.6]} use one face, not {a a} a crowd. [0.4]
+{Third, keep the text short, like} {[2.2]} {Third, keep the text} [0.4] Third, keep the text under four words. [0.4]
+That's it. {[4.0]} Go make one today.
