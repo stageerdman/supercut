@@ -1,7 +1,7 @@
 //! The dry run: the proposed cuts checked before they are applied. It sums them up per kind and warns where
 //! a cut may sound wrong (an edge inside speech, two cuts overlapping) or where Claude asked for one we skipped.
 
-use super::decide::Cut;
+use super::decide::{Cut, Op};
 use super::lines::PartWords;
 use crate::claude::picks::Kind;
 use crate::speech::Span;
@@ -60,7 +60,11 @@ fn overlaps(cuts: &[Cut]) -> Vec<String> {
         .collect()
 }
 
+/// Only line and pause cuts: a word cut is inside speech by design, so warning about it says nothing.
 fn cuts_into_speech(cut: &Cut, parts: &[PartWords]) -> bool {
+    if cut.op == Op::Words {
+        return false;
+    }
     let speech = parts.iter().find(|p| p.id == cut.part).map_or(&[][..], |p| &p.speech[..]);
     [cut.s, cut.e].iter().any(|&t| speech.iter().any(|run| inside(run, t)))
 }
@@ -80,7 +84,7 @@ mod tests {
     use super::*;
 
     fn cut(line: u32, s: f64, e: f64, kind: Kind) -> Cut {
-        Cut { line, part: 1, from: 0, to: 1, s, e, reason: String::new(), kind, source: Source::Claude, instead: None }
+        Cut { line, part: 1, from: 0, to: 1, s, e, reason: String::new(), kind, source: Source::Claude, op: Op::Line, instead: None }
     }
 
     fn talking(runs: &[(f64, f64)]) -> Vec<PartWords> {
@@ -104,6 +108,14 @@ mod tests {
         assert_eq!(one.warnings, ["1 cut starts or ends while someone is talking: listen to where it joins"]);
         let two = check(&[cut(1, 1.0, 2.0, Kind::Filler), cut(2, 2.5, 5.0, Kind::Pause), near_an_end], vec![], &runs);
         assert_eq!(two.warnings, ["2 cuts start or end while someone is talking: listen to where they join"]);
+    }
+
+    #[test]
+    fn a_word_cut_inside_speech_is_no_warning_a_line_cut_ending_mid_speech_is() {
+        let runs = talking(&[(0.0, 3.0)]);
+        let filler = Cut { op: Op::Words, ..cut(1, 1.0, 1.4, Kind::Filler) };
+        assert!(check(&[filler], vec![], &runs).warnings.is_empty());
+        assert_eq!(check(&[cut(1, 0.0, 1.4, Kind::Stumble)], vec![], &runs).warnings.len(), 1);
     }
 
     #[test]

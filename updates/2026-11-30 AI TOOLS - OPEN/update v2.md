@@ -66,7 +66,7 @@ update site, check Start opens the new build.
 - [x] Phase 4 — Kinds from the app
 - [x] Phase 5 — Descriptions (in RULES; schema descriptions measured worse, see note)
 - [x] Phase 6 — `cut_fillers` (app cuts tagged fillers; prompt unchanged, see note)
-- [ ] Phase 7 — Dry run
+- [x] Phase 7 — Dry run
 - [ ] Phase 8 — Release
 
 ## Eval log
@@ -79,6 +79,7 @@ update site, check Start opens the new build.
 | phase 4 | 0.998 / 0.998 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.11 |
 | phase 5 | 0.998 / 0.998 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.09 |
 | phase 6 | 0.990 / 0.990 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.09 |
+| phase 7 | 0.998 / 0.990 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.10 |
 
 Phase 2 note: the first drop-only run scored 0.984. Claude missed the middle restart in case 02 ("you take
 the flour and"). Cause: the repeat tag only looked at phrases of up to 4 words, so this 5-word restart got no
@@ -116,3 +117,7 @@ sure a tagged filler goes even when Claude forgets one (phase 5 had a run where 
 ran on that final state. "Then the eggs go." (case 02) is missed in about half of all runs since phase 3. It is
 a full sentence said again in other words, which Claude judges differently from run to run: a case for a
 later look, not a regression of one phase.
+
+Phase 7 note: every cut now says what it takes out (`op`: line, words or pause). The "while someone is
+talking" warning counts only line and pause cuts. The done line names the kinds: "4 cuts (2 fillers, 1
+retake, 1 stumble) · 00:42 → 00:38 · ⌘Z to undo" (`src/ai.js` `kindTotals`).

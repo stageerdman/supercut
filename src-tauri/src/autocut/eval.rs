@@ -387,12 +387,12 @@ fn eval_live() {
 
 #[cfg(test)]
 mod tests {
-    use super::super::decide::Source;
+    use super::super::decide::{Op, Source};
     use super::*;
     use crate::claude::picks::Kind;
 
     fn cut(s: f64, e: f64) -> Cut {
-        Cut { line: 1, part: 1, from: 0, to: 0, s, e, reason: "x".into(), kind: Kind::Other, source: Source::Claude, instead: None }
+        Cut { line: 1, part: 1, from: 0, to: 0, s, e, reason: "x".into(), kind: Kind::Other, source: Source::Claude, op: Op::Line, instead: None }
     }
 
     #[test]

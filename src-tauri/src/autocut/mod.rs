@@ -170,7 +170,7 @@ mod tests {
             r#"cat > /dev/null; echo '{"type":"system","subtype":"init","model":"claude-sonnet-x"}'; echo '{"type":"result","is_error":false,"structured_output":{"drop":[{"id":2,"reason":"earlier take"}]}}'"#,
         );
         let p = run(&bin, &[part(5, RETAKES)], &[], Tighten::Off, "test").unwrap();
-        let cut = Cut { line: 2, part: 5, from: 2, to: 7, s: 1.0, e: 3.4, reason: "earlier take".into(), kind: Kind::Retake, source: Source::Claude, instead: Some(3) };
+        let cut = Cut { line: 2, part: 5, from: 2, to: 7, s: 1.0, e: 3.4, reason: "earlier take".into(), kind: Kind::Retake, source: Source::Claude, op: decide::Op::Line, instead: Some(3) };
         assert_eq!(p.cuts, [cut]);
         assert!(p.notes.is_empty());
         assert_eq!(p.run.unwrap().model.as_deref(), Some("claude-sonnet-x"), "the model id travels from the stream to the record");
@@ -190,7 +190,8 @@ mod tests {
         let totals: Vec<_> = p.dry_run.kinds.iter().map(|k| (k.kind, k.count, k.seconds)).collect();
         assert_eq!(totals, [(Kind::Filler, 1, 0.4), (Kind::Pause, 1, 1.6), (Kind::Other, 1, 0.4)]);
         assert_eq!(p.dry_run.seconds, 2.4);
-        assert_eq!(p.dry_run.warnings, ["2 cuts start or end while someone is talking: listen to where they join"]);
+        // The "um" cut is inside speech by design; only the dropped last line ends while someone talks.
+        assert_eq!(p.dry_run.warnings, ["1 cut starts or ends while someone is talking: listen to where it joins"]);
         let run = p.run.unwrap();
         assert_eq!((run.facts.pauses.len(), run.dry_run), (1, p.dry_run), "the trace keeps the facts and the check");
     }

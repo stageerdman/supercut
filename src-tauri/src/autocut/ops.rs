@@ -1,7 +1,7 @@
 //! Cut operations → cuts. Claude names words by position; the user's tighten setting names a pause rule.
 //! The app turns both into exact times from the words and the real pauses, and refuses what doesn't fit.
 
-use super::decide::{Cut, Source};
+use super::decide::{Cut, Op, Source};
 use super::facts::{self, Facts, Pause};
 use super::lines::{Line, PartWords};
 use super::tighten::ShortenPauses;
@@ -62,7 +62,7 @@ fn word_cut(line: &Line, parts: &[PartWords], dropped: &[u32], wc: &WordCut) -> 
     let part = parts.iter().find(|p| p.id == line.part).expect("lines come from these parts");
     let (from, to) = (line.from + wc.from - 1, line.from + wc.to);
     let (s, e) = (part.words[from].s, part.words[to - 1].e);
-    Ok(Cut { line: line.id, part: line.part, from, to, s, e, reason: wc.reason.clone(), kind: wc.kind, source: Source::Claude, instead: None })
+    Ok(Cut { line: line.id, part: line.part, from, to, s, e, reason: wc.reason.clone(), kind: wc.kind, source: Source::Claude, op: Op::Words, instead: None })
 }
 
 /// Every pause of `min_s` or more, shortened to `keep_s` (half before, half after the cut), except where
@@ -84,7 +84,7 @@ pub fn pause_cuts(lines: &[Line], pauses: &[Pause], rule: ShortenPauses, taken: 
 fn pause_cut(lines: &[Line], p: &Pause, s: f64, e: f64) -> Cut {
     let line = lines.iter().find(|l| l.id == p.line).expect("pauses are placed in lines");
     let at = line.from + p.after_word.unwrap_or(line.to - line.from);
-    Cut { line: p.line, part: p.part, from: at, to: at, s, e, reason: "Long pause".into(), kind: Kind::Pause, source: Source::Rule, instead: None }
+    Cut { line: p.line, part: p.part, from: at, to: at, s, e, reason: "Long pause".into(), kind: Kind::Pause, source: Source::Rule, op: Op::Pause, instead: None }
 }
 
 #[cfg(test)]

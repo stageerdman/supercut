@@ -11,7 +11,7 @@ import { isCut } from '../src/ui/cuts.js';
 import { cutTitle } from '../src/ui/transcript.js';
 import { bit, setBit } from '../src/ui/bit.js';
 import { dragKind } from '../src/ui/audio.js';
-import { runner, summary } from '../src/ai.js';
+import { runner, summary, kindTotals } from '../src/ai.js';
 import { parseRules, rulesText, createRulesStore, mountRules } from '../src/ui/rules.js';
 
 test('clock and eta read plainly', () => {
@@ -233,6 +233,13 @@ test('Magic summary: cuts and the length before → after, across parts', () => 
   assert.equal(summary([{ s: 4, e: 8 }, { s: 18.2, e: 22.4 }, { s: 31.8, e: 33.8 }], parts), '3 cuts · 00:42 → 00:32 · ⌘Z to undo');
   assert.equal(summary([{ s: 0, e: 2 }], parts), '1 cut · 00:42 → 00:40 · ⌘Z to undo');
   assert.match(summary([], parts), /Nothing cut/);
+});
+
+test('Magic summary: the done line counts the kinds, most first; older stumble names count as one', () => {
+  const parts = [{ seconds: 42 }];
+  const cuts = [{ s: 0, e: 1, kind: 'filler' }, { s: 2, e: 3, kind: 'retake' }, { s: 4, e: 5, kind: 'filler' }, { s: 6, e: 7, kind: 'fumble' }];
+  assert.equal(summary(cuts, parts), '4 cuts (2 fillers, 1 retake, 1 stumble) · 00:42 → 00:38 · ⌘Z to undo');
+  assert.equal(kindTotals([{ kind: 'false_start' }, { kind: 'stumble' }]), '2 stumbles');
 });
 
 test('the runner asks Rust auto_cut with the parts and hands back its cuts', async () => {

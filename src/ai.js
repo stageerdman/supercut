@@ -2,12 +2,26 @@
 // Contract: design/ai-slot.md. Rust side: the `auto_cut` command (src-tauri/src/autocut/).
 import { clock } from './ui/dom.js';
 
-/** Pure: the one line shown when Magic is done. "3 cuts · 00:42 → 00:31". Tested in test/ui.test.mjs. */
+// Older runs named stumbles apart; the done line counts them as one.
+const KIND_NAME = { false_start: 'stumble', fumble: 'stumble' };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Pure: "2 retakes, 1 filler", most first; '' when the cuts carry no kinds. */
+export function kindTotals(cuts) {
+  const counts = new Map();
+  for (const { kind } of cuts) {
+    if (kind) counts.set(KIND_NAME[kind] ?? kind, (counts.get(KIND_NAME[kind] ?? kind) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([kind, n]) => plural(n, kind)).join(', ');
+}
+
+/** Pure: the one line shown when Magic is done. "3 cuts (2 retakes, 1 filler) · 00:42 → 00:31". Tested in test/ui.test.mjs. */
 export function summary(cuts, parts) {
   if (!cuts.length) return 'No repeated takes or fumbles found. Nothing cut.';
   const total = parts.reduce((sum, p) => sum + p.seconds, 0);
   const cut = cuts.reduce((sum, c) => sum + (c.e - c.s), 0);
-  return `${cuts.length} cut${cuts.length === 1 ? '' : 's'} · ${clock(total)} → ${clock(total - cut)} · ⌘Z to undo`;
+  const kinds = kindTotals(cuts);
+  return `${plural(cuts.length, 'cut')}${kinds && ` (${kinds})`} · ${clock(total)} → ${clock(total - cut)} · ⌘Z to undo`;
 }
 
 export const runner = {

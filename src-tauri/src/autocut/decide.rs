@@ -20,6 +20,16 @@ pub enum Source {
     Rule,
 }
 
+/// What a cut takes out: a whole line, words inside a line that stays, or part of a pause. Word cuts sit inside
+/// speech by design; the other two should start and end in silence.
+#[derive(Serialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Op {
+    Line,
+    Words,
+    Pause,
+}
+
 /// A proposed cut: line `line` = words `from..to` of part `part`, `s`–`e` seconds in that part's own time.
 /// `instead`: the take of the same line that stays, when the cut is an earlier take.
 #[derive(Serialize, Debug, Clone, PartialEq)]
@@ -33,6 +43,7 @@ pub struct Cut {
     pub reason: String,
     pub kind: Kind,
     pub source: Source,
+    pub op: Op,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instead: Option<u32>,
 }
@@ -99,6 +110,7 @@ fn line_cuts(lines: &[Line], decided: &Decided, groups: &[Vec<u32>]) -> Vec<Cut>
                 reason: d.reason.clone(),
                 kind: if instead.is_some() { Kind::Retake } else { d.kind },
                 source: if by_rule.contains(&l.id) { Source::Rule } else { Source::Claude },
+                op: Op::Line,
                 instead,
             }
         })
@@ -202,7 +214,7 @@ mod tests {
         let parts = [part(1, "Take one. Take two."), part(2, "Bye now.")];
         let dropped = vec![Dropped { id: 3, reason: "fumble".into(), kind: Kind::Stumble }, Dropped { id: 1, reason: "earlier take".into(), kind: Kind::Other }];
         let d = Decided { picks: Picks { drop: dropped, ..Default::default() }, by_rule: vec![] };
-        let cut = |line, part, reason: &str, kind| Cut { line, part, from: 0, to: 2, s: 0.0, e: 0.9, reason: reason.into(), kind, source: Source::Claude, instead: None };
+        let cut = |line, part, reason: &str, kind| Cut { line, part, from: 0, to: 2, s: 0.0, e: 0.9, reason: reason.into(), kind, source: Source::Claude, op: Op::Line, instead: None };
         assert_eq!(line_cuts_of(&parts, &d, &[]), [cut(1, 1, "earlier take", Kind::Other), cut(3, 2, "fumble", Kind::Stumble)], "outside a group, Claude's kind stands");
     }
 }
