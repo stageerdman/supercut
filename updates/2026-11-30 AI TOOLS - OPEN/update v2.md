@@ -67,7 +67,12 @@ update site, check Start opens the new build.
 - [x] Phase 5 — Descriptions (in RULES; schema descriptions measured worse, see note)
 - [x] Phase 6 — `cut_fillers` (app cuts tagged fillers; prompt unchanged, see note)
 - [x] Phase 7 — Dry run
-- [ ] Phase 8 — Release
+- [x] Phase 8 — Release: 0.1.12 on the update site (magiccut.erdman.xyz) and installed in /Applications
+
+## What to look at next
+- Case 02's "Then the eggs go." is missed in about half of the runs; worth a case of its own.
+- Restarts could become app cuts like fillers (multi-word `[repeat]` is never emphasis), which would take the
+  stutter-vs-emphasis call off Claude, the wording that failed in phases 5 and 6.
 
 ## Eval log
 | after | accuracy (runs) | wrong / broken | pauses | tokens / run | $ / run |
