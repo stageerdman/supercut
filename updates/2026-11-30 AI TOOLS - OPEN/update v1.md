@@ -64,6 +64,8 @@ chat requests, a sandboxed expression tool if users hit a limit.
 - [x] Phase 2 — Question and operations (tags in the transcript; `drop` with kinds, `cut_words`, `shorten_pauses`)
 - [x] Phase 3 — Dry run, trace, Review (`autocut/dry_run.rs`; `Proposal.dry_run`; `Run` keeps `facts` and
   `dry_run`; JS cuts keep `kind`)
+- [x] Phases 1–3 released as 0.1.11 on the update site (magiccut.erdman.xyz, `latest.json` answers 0.1.11);
+  Start (`npm run app`) installed it in /Applications, it opened on Home and its updater says up to date
 - [ ] Phase 4 — Sections
 - [ ] Phase 5 — Later
 
