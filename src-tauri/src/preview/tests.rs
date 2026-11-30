@@ -92,6 +92,36 @@ fn five_cuts_each_render_few_pieces_and_every_preview_is_exact_to_the_frame_and_
     assert!(took.iter().all(|&t| t < 2.0), "{took:?}");
 }
 
+/// Phase 5 of updates/2026-11-30 CUT SPEED: 22 cuts, one by one, in a 15-min recording, timed from the edit to its
+/// window preview (what the player waits for). Slow (the first preview encodes 15 min), so run it by name:
+/// cargo test --manifest-path src-tauri/Cargo.toml cut_speed_on_a_15_min_recording -- --ignored --nocapture
+#[test]
+#[ignore]
+fn cut_speed_on_a_15_min_recording() {
+    let ff = ffmpeg().expect("npm ci puts ffmpeg in node_modules");
+    let enc = pick_encoder(&ff);
+    let d = temp_dir("speed-15min");
+    let cache = d.join("cache");
+    let mut spans = vec![Span { part: 1, path: source(&ff, &d.join("src"), 900), s: 0.0, e: 900.0 }];
+    render(&ff, &cache, &want(&spans, enc, None), &|| true, "test").unwrap();
+    let mut took: Vec<f64> = (0..22)
+        .map(|i| {
+            let s = 20.0 + 39.7 * i as f64;
+            let at = cut(&mut spans, s, s + 0.6 + 0.4 * (i % 4) as f64);
+            let started = std::time::Instant::now();
+            render(&ff, &cache, &want(&spans, enc, Some(at)), &|| true, "test").unwrap();
+            let t = started.elapsed().as_secs_f64();
+            render(&ff, &cache, &want(&spans, enc, None), &|| true, "test").unwrap();
+            t
+        })
+        .collect();
+    eprintln!("{enc:?}: window preview per cut {took:.2?} s");
+    took.sort_by(f64::total_cmp);
+    let (median, worst) = (took[took.len() / 2], took[took.len() - 1]);
+    eprintln!("median {median:.2} s, worst {worst:.2} s");
+    assert!(worst <= 0.8 && median <= 0.6, "median {median:.2} s, worst {worst:.2} s");
+}
+
 /// A stand-in ffmpeg: `body` runs, then the output (its last argument) is written. Marks overlap in `dir`.
 fn fake_ffmpeg(dir: &Path, body: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;

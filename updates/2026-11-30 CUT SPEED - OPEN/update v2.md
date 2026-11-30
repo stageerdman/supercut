@@ -100,6 +100,19 @@ Version bump, build, install, update site; a real 15-min recording, 20+ cuts; th
 window preview ready). Tests: `npm test` + `cargo test`; log shows every cut ≤ 0.8 s and the median ≤ 0.6 s;
 close the update folder.
 
+## 4b. What shipped (0.1.13, released and installed 2026-11-30)
+- [x] Phase 2 — grid pieces with their own sound, copy-only join; drift fix; extra-frame fix (fps start_time=0).
+- [x] Phase 3 — `around`: window preview first (±60 s), whole preview after; player plays the window and moves on
+  to the whole preview (or the source) at its end.
+- [x] Phase 4 — F3: a click or key edit renders at once, 150 ms only while dragging. F4 (keep playing the old
+  preview on an edit) **not done**: the source plays on as before, so a short jump can still show at an edit.
+- [x] Phase 5 — 0.1.13 on magiccut.erdman.xyz and in /Applications. Timing test on the shipped code
+  (`preview::tests::cut_speed_on_a_15_min_recording`, ignored; run by name): 15-min source, 22 cuts one by one,
+  edit → window preview **median 0.49 s, worst 0.54 s** (VideoToolbox). Before: median 10.3 s, worst 57 s.
+  The whole preview after each cut: 0.55–0.62 s, in the background. First open of a 15-min file: 48.9 s (225 pieces).
+  Caveat: the source is generated, not a real recording; the app log line `preview … window a-b s, in X s` times
+  real use.
+
 ## 5. Next floor (not in this plan)
 What's left per cut is ~0.25 s of ffmpeg + VideoToolbox start-up per piece and the encode of ≤ 4 s. Later options:
 copy the piece's tail instead of re-encoding it (the tail of a cached chunk cut at a frame needs no encode with no
