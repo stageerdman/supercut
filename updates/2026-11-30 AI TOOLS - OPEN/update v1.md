@@ -60,11 +60,13 @@ Snap cut edges to the quietest 10 ms (needs the waveform in Rust), take scorer, 
 chat requests, a sandboxed expression tool if users hit a limit.
 
 ## Status
-- [ ] Phase 1 — Facts
-- [ ] Phase 2 — Question and operations
-- [ ] Phase 3 — Dry run, trace, Review
+- [x] Phase 1 — Facts (`autocut/facts/`: pauses from speech runs, fillers, in-line repeats, false starts)
+- [x] Phase 2 — Question and operations (tags in the transcript; `drop` with kinds, `cut_words`, `shorten_pauses`)
+- [x] Phase 3 — Dry run, trace, Review (`autocut/dry_run.rs`; `Proposal.dry_run`; `Run` keeps `facts` and
+  `dry_run`; JS cuts keep `kind`)
 - [ ] Phase 4 — Sections
 - [ ] Phase 5 — Later
 
 ## Next
-Phase 1.
+Phase 4 (sections). The UI can show `dry_run` (totals per kind, warnings) on the done line and let Review take or
+leave a whole kind; both read data that now arrives.

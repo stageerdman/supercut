@@ -2,6 +2,8 @@
 //! (design/magic-trace.md). With `lines`, `groups`, `rules` and `custom`, `prompt::system` and `prompt::transcript`
 //! rebuild the exact question, so a logged run can be replayed against a new prompt or model.
 
+use super::dry_run::DryRun;
+use super::facts::Facts;
 use super::lines::Line;
 use super::prompt::RULES;
 use serde::Serialize;
@@ -21,8 +23,12 @@ pub struct Run {
     pub lines: Vec<Line>,
     /// What `similar::groups` hinted.
     pub groups: Vec<Vec<u32>>,
+    /// What the app's tools found and Claude read as tags (pauses, fillers, repeats, false starts).
+    pub facts: Facts,
     /// Claude's raw answer, before our last-take rule.
     pub answer: Value,
+    /// The check of the cuts this run proposed.
+    pub dry_run: DryRun,
 }
 
 pub fn app_build() -> String {

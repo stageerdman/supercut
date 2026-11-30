@@ -23,6 +23,14 @@ test('newRun keeps the record, the proposals, the checks and your cuts at run ti
   assert.deepEqual(r.checks, []);
 });
 
+test('a pause cut (no words: from = to) is traced like a line cut, kind and all', () => {
+  const pause = { line: 3, part: 1, from: 9, to: 9, s: 10, e: 11.2, reason: 'Long pause', kind: 'pause', source: 'claude' };
+  const cuts = withMagic([], [pause], L);
+  assert.equal(cuts[0].kind, 'pause');
+  assert.deepEqual(outcome(pause, cuts, [], [1]), { kind: 'kept' });
+  assert.deepEqual(outcome(pause, restoreRange(cuts, pause, L), [], [1]), { kind: 'restored' });
+});
+
 test('a proposal left alone is kept; one dragged away and back is touched', () => {
   const cuts = magicCut();
   assert.deepEqual(kindOf(cuts), { kind: 'kept' });

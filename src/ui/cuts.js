@@ -17,12 +17,13 @@ export const isCut = (word, cuts) => !!cutAt(word, cuts);
 
 export const cutsOf = (cuts, part) => cuts.filter((c) => c.part === part);
 
-const make = (part, s, e, by, reason) => (reason ? { part, s, e, by, reason } : { part, s, e, by });
+// `kind` (Magic's: retake, filler, pause…) lets Review take or leave a whole kind at once.
+const make = (part, s, e, by, reason, kind) => ({ part, s, e, by, ...(reason && { reason }), ...(kind && { kind }) });
 const long = (c) => c.e - c.s >= FRAME - EPS;
 const clamp = (c, len = Infinity) => ({ ...c, by: c.by ?? 'you', s: Math.max(0, c.s), e: Math.min(len, c.e) });
-/** Two cuts become one: yours if either was (you touched it); a reason survives. */
+/** Two cuts become one: yours if either was (you touched it); a reason and a kind survive. */
 const merge = (a, b) =>
-  make(a.part, a.s, Math.max(a.e, b.e), a.by === 'you' || b.by === 'you' ? 'you' : 'magic', a.reason ?? b.reason);
+  make(a.part, a.s, Math.max(a.e, b.e), a.by === 'you' || b.by === 'you' ? 'you' : 'magic', a.reason ?? b.reason, a.kind ?? b.kind);
 
 /**
  * Sort, clamp, drop slivers, merge overlaps and gaps under a frame. Cuts of different owners that only touch
@@ -113,10 +114,10 @@ export function moveEdge(cuts, cut, side, t, lengths = {}) {
 /**
  * A Magic run: the last run's cuts go, yours stay (incl. Magic cuts you changed), the new ones come in
  * minus any time you've cut already.
- * @param {Array<{part:number,s:number,e:number,reason?:string}>} magic  the run's cuts (auto_cut's result)
+ * @param {Array<{part:number,s:number,e:number,reason?:string,kind?:string}>} magic  the run's cuts (auto_cut's result)
  */
 export function withMagic(cuts, magic, lengths = {}) {
   const yours = cuts.filter((c) => c.by !== 'magic');
-  const fresh = magic.map(({ part, s, e, reason }) => make(part, s, e, 'magic', reason || 'Magic Cut'));
+  const fresh = magic.map(({ part, s, e, reason, kind }) => make(part, s, e, 'magic', reason || 'Magic Cut', kind));
   return normalize([...yours, ...yours.reduce(subtract, fresh)], lengths);
 }

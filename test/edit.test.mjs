@@ -232,3 +232,11 @@ test('changed() gives the range that differs, for undo to bring into view', () =
   assert.deepEqual(changed(a, { ...a, words: { 1: fixWords(W, 1, 2, 'a b c') } }), { part: 1, s: 0.6, e: 1.4 });
   assert.deepEqual(changed(a, { cuts: [...a.cuts, you(0, 2, 2)], words: { 1: W } }), { part: 2, s: 0, e: 2 });
 });
+
+test('Magic cuts keep their kind, also when two of them merge; a cut without one gets none', () => {
+  const magic = [{ part: 1, s: 1, e: 2, reason: 'Filler', kind: 'filler' }, { part: 1, s: 2, e: 3, kind: 'pause' }, { part: 1, s: 5, e: 6 }];
+  assert.deepEqual(withMagic([], magic, { 1: 10 }), [
+    { part: 1, s: 1, e: 3, by: 'magic', reason: 'Filler', kind: 'filler' },
+    { part: 1, s: 5, e: 6, by: 'magic', reason: 'Magic Cut' },
+  ]);
+});

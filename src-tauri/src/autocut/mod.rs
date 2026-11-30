@@ -4,6 +4,7 @@
 //! and `record` keeps what Claude read and answered: the run's trace.
 
 pub mod decide;
+pub mod dry_run;
 pub mod facts;
 pub mod lines;
 #[cfg(test)]
@@ -19,6 +20,7 @@ use crate::claude::picks;
 use crate::error::AppError;
 use crate::log;
 use decide::Cut;
+use dry_run::DryRun;
 use lines::PartWords;
 use notes::Note;
 use record::Run;
@@ -37,6 +39,8 @@ const LIMIT: Duration = Duration::from_secs(300);
 pub struct Proposal {
     pub cuts: Vec<Cut>,
     pub notes: Vec<Note>,
+    /// The cuts checked before they are applied: totals per kind and what to listen to.
+    pub dry_run: DryRun,
     pub run: Option<Run>,
     /// What asking Claude cost: the caller records it in the usage ledger.
     #[serde(skip)]
@@ -60,10 +64,12 @@ pub fn propose(
     let Reply { answer, model, usage } = ask_claude(&Ask { prompt: &transcript, system: &system, schema: &schema })?;
     let sizes: Vec<usize> = lines.iter().map(|l| facts::words_of(l).len()).collect();
     let decided = decide::keep_last_takes(picks::parse(answer.clone(), &sizes)?, &groups);
-    let (cuts, _skipped) = decide::cuts(&lines, parts, &decided, &groups, &facts);
+    let (cuts, skipped) = decide::cuts(&lines, parts, &decided, &groups, &facts);
+    let dry_run = dry_run::check(&cuts, skipped, parts);
     let notes = notes::notes(&lines, &decided.picks.check);
-    let run = Run { app: record::app_build(), model, rules: record::rules_version(), custom: custom_rules.to_vec(), lines, groups, answer };
-    Ok(Proposal { cuts, notes, run: Some(run), usage })
+    let (app, rules, custom) = (record::app_build(), record::rules_version(), custom_rules.to_vec());
+    let run = Run { app, model, rules, custom, lines, groups, facts, answer, dry_run: dry_run.clone() };
+    Ok(Proposal { cuts, notes, dry_run, run: Some(run), usage })
 }
 
 /// The real thing: this Mac's `claude` at `bin`, with the user's `custom_rules`. `trace` tags the log lines.
@@ -162,6 +168,25 @@ mod tests {
         assert_eq!(p.cuts, [cut]);
         assert!(p.notes.is_empty());
         assert_eq!(p.run.unwrap().model.as_deref(), Some("claude-sonnet-x"), "the model id travels from the stream to the record");
+    }
+
+    #[test]
+    fn end_to_end_with_every_cut_operation_and_the_dry_run() {
+        let bin = fake::claude(
+            "autocut-ops",
+            r#"cat > /dev/null; echo '{"type":"result","is_error":false,"structured_output":{"keep":[1,2],"drop":[{"id":3,"reason":"Outro","kind":"other"}],"cut_words":[{"line":2,"from":2,"to":2,"text":"um","kind":"filler","reason":"Filler"}],"shorten_pauses":{"min_s":1.0,"keep_s":0.4}}}'"#,
+        );
+        // Hi 0–0.4 · 2 s silence · So 2.5, um 3.0–3.4, we, start. · Bye. 4.5–4.9
+        let talking = vec![crate::speech::Span { s: 0.0, e: 0.45 }, crate::speech::Span { s: 2.45, e: 4.95 }];
+        let p = run(&bin, &[PartWords { speech: talking, ..part(1, "Hi. | So um we start. Bye.") }], &[], "test").unwrap();
+        let got: Vec<_> = p.cuts.iter().map(|c| (c.line, c.kind, (c.s * 100.0).round() / 100.0, (c.e * 100.0).round() / 100.0)).collect();
+        assert_eq!(got, [(1, Kind::Pause, 0.65, 2.25), (2, Kind::Filler, 3.0, 3.4), (3, Kind::Other, 4.5, 4.9)]);
+        let totals: Vec<_> = p.dry_run.kinds.iter().map(|k| (k.kind, k.count, k.seconds)).collect();
+        assert_eq!(totals, [(Kind::Filler, 1, 0.4), (Kind::Pause, 1, 1.6), (Kind::Other, 1, 0.4)]);
+        assert_eq!(p.dry_run.seconds, 2.4);
+        assert_eq!(p.dry_run.warnings, ["2 cuts start or end while someone is talking: listen to where they join"]);
+        let run = p.run.unwrap();
+        assert_eq!((run.facts.pauses.len(), run.dry_run), (1, p.dry_run), "the trace keeps the facts and the check");
     }
 
     #[test]
