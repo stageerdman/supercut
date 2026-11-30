@@ -62,4 +62,19 @@ A word counts as cut when at least half of it is inside a cut. When the same wor
 
 Still open: case 06 run 2 cut one "really" of "really really" and the "So" before "um" (the repeat tag fires on emphasis doubles too); case 02 misses the complete-sentence false start "Then the eggs go." in 2 of 3 runs (no tag catches it); case 08's 0.6 s pause inside "use … use" is never cut.
 
+## After the emphasis fix (3 runs, `eval/results/2026-11-30T0721.json`)
+
+Changes: a one-word emphasis double ("really really", "very very") gets no repeat tag and the app never cuts one copy of it; a cut around a tagged filler is trimmed back to the filler ("So um" → "um"); take groups need half the shorter line's words in order (was 0.6), so "Then the eggs go." is hinted as a take of "Then you crack three eggs…".
+
+| | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| accuracy | 0.998 | 0.998 | 0.998 |
+| word cuts right | 92/92 | 92/92 | 92/92 |
+| wrong / broken | 0 / 0 | 0 / 0 | 0 / 0 |
+| pauses cut | 6/7 | 6/7 | 6/7 |
+| tokens | 19,694 | 20,700 | 20,646 |
+| cost | $0.088 | $0.103 | $0.103 |
+
+Still open: case 08's 0.6 s pause inside "use … use" is never cut.
+
 Results vary from run to run: in baseline run 2, case 02 missed two false starts. Judge a change over 2 or more runs (`EVAL_RUNS=2`), not one. A tool change must keep **wrong = 0** and **broken = 0**.

@@ -5,7 +5,9 @@
 use super::lines::Line;
 
 /// Share of the shorter line's words, in order, needed to call two lines takes of one line.
-const SAME_LINE: f64 = 0.6;
+/// Half: a short take said again with more detail ("Then the eggs go. | Then you crack three eggs…") keeps
+/// only half its words. Groups are hints; the model still decides.
+const SAME_LINE: f64 = 0.5;
 /// One shared word ("the") is never enough.
 const MIN_SHARED: usize = 2;
 /// How many lines back a retake may start.
@@ -81,6 +83,11 @@ mod tests {
     #[test]
     fn a_false_start_matches_its_retake() {
         assert_eq!(groups_in("So today I want to, um, | So today I want to show you SuperCut. It is fast."), [[1, 2]]);
+    }
+
+    #[test]
+    fn a_short_line_said_again_with_more_detail_is_a_take() {
+        assert_eq!(groups_in("Then the eggs go. Then you crack three eggs right into the middle."), [[1, 2]]);
     }
 
     #[test]
