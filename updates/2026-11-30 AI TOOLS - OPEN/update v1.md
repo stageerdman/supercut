@@ -80,6 +80,13 @@ Spike: `token-spike/measure.mjs <variant>`, results in `token-spike/results.json
   same keep/drop set in two runs each. Not `--bare` (it drops subscription login).
 - The "~20k" the user sees is `Usage::tokens()` summing input + output + cache read + cache write over both turns.
 
+## Tool review (2026-11-30, Elon Engineer)
+`review-tools.md`: verdict per tool. Keep: take groups, drop, cut_words, check, last-take rule, word check, trace,
+custom rules. Improve: pause tags (long mid-sentence only), fillers (`cut_fillers: true`), repeats (stutter vs
+emphasis; doc says "within 20 s" but code is in-line only), kinds (app-set; Claude picks stumble/filler/other), dry
+run (speech warning fires on every word cut), schema descriptions. Remove: `keep` (kept = not dropped), the
+`[false start]` tag (already a take group). Replace: `shorten_pauses` with a user setting.
+
 ## Next
 Build the token fix above (Uncle Bob). Then Phase 4 (sections). The UI can show `dry_run` (totals per kind, warnings) on the done line and let Review take or
 leave a whole kind; both read data that now arrives.
