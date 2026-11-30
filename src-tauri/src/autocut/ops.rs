@@ -17,6 +17,7 @@ pub fn word_cuts(lines: &[Line], parts: &[PartWords], dropped: &[u32], asked: &[
     let mut skipped = Vec::new();
     for wc in asked {
         let line = lines.iter().find(|l| l.id == wc.line).expect("picks::parse checked the line");
+        let Some(wc) = &guarded(line, wc, facts) else { continue };
         let tagged = facts.of_line(wc.line).is_some_and(|f| (wc.from..=wc.to).all(|w| f.fillers.contains(&w)));
         match word_cut(line, parts, dropped, wc) {
             Ok(cut) if tagged => cuts.push(Cut { kind: Kind::Filler, ..cut }),
@@ -25,6 +26,35 @@ pub fn word_cuts(lines: &[Line], parts: &[PartWords], dropped: &[u32], asked: &[
         }
     }
     (cuts, skipped)
+}
+
+/// Claude's word cut, kept from taking words that carry the sentence (eval case 06):
+/// - one copy of an emphasis double ("really really") stays: the cut is left out, quietly, as it was never needed;
+/// - a cut around a tagged filler loses the untagged words at its edges ("So um" → "um"): the sentence's first word stays.
+/// Positions or text that don't fit are left for `word_cut` to refuse.
+fn guarded(line: &Line, wc: &WordCut, facts: &Facts) -> Option<WordCut> {
+    let tokens = facts::words_of(line);
+    if wc.from < 1 || wc.to < wc.from || wc.to > tokens.len() {
+        return Some(wc.clone());
+    }
+    let cut = wc.from..=wc.to;
+    if cut.clone().any(|w| facts::emphasis_twin(&tokens, w).is_some_and(|twin| !cut.contains(&twin))) {
+        return None;
+    }
+    let fillers = facts.of_line(wc.line).map(|f| f.fillers.as_slice()).unwrap_or_default();
+    let (Some(&first), Some(&last)) = (fillers.iter().find(|&&w| cut.contains(&w)), fillers.iter().rev().find(|&&w| cut.contains(&w))) else {
+        return Some(wc.clone());
+    };
+    if (first, last) == (wc.from, wc.to) {
+        return Some(wc.clone());
+    }
+    let said: Vec<&str> = line.text.split_whitespace().collect();
+    let read: Vec<String> = wc.text.split_whitespace().map(super::similar::token).collect();
+    if read != tokens[wc.from - 1..wc.to] {
+        return Some(wc.clone());
+    }
+    let text = said[first - 1..last].join(" ");
+    Some(WordCut { from: first, to: last, text, ..wc.clone() })
 }
 
 /// Every tagged filler (a pure hesitation sound) in a line that stays, cut by the app, except where another
@@ -111,6 +141,29 @@ mod tests {
         let other = |from, to, text| WordCut { kind: Kind::Other, ..ask(1, from, to, text) };
         let (cuts, _) = word_cuts(&split(&parts), &parts, &[], &[other(2, 2, "um"), other(3, 3, "we")], &facts);
         assert_eq!(cuts.iter().map(|c| c.kind).collect::<Vec<_>>(), [Kind::Filler, Kind::Other], "an untagged word keeps Claude's kind");
+    }
+
+    #[test]
+    fn one_copy_of_an_emphasis_double_is_never_cut() {
+        // Eval case 06 run 2: "really" of "I really really like" cut as a "stuttered repeat".
+        let parts = [part(1, "I really really like it.")];
+        let stumble = |from, to, text| WordCut { kind: Kind::Stumble, ..ask(1, from, to, text) };
+        let (cuts, skipped) = word_cuts(&split(&parts), &parts, &[], &[stumble(2, 2, "really"), stumble(3, 3, "really")], &Facts::default());
+        assert!(cuts.is_empty() && skipped.is_empty(), "{cuts:?} {skipped:?}");
+        let (cuts, _) = word_cuts(&split(&parts), &parts, &[], &[stumble(4, 4, "like")], &Facts::default());
+        assert_eq!(cuts.len(), 1, "other words of the line may still go");
+    }
+
+    #[test]
+    fn a_cut_around_a_tagged_filler_keeps_the_words_at_its_edges() {
+        // Eval case 06 run 2: "So um" cut as one filler; "So" starts the sentence and stays.
+        let parts = [part(1, "So, um, the app has three screens.")]; // "So," 0.0–0.4 · "um," 0.5–0.9
+        let facts = Facts { lines: vec![facts::LineFacts { line: 1, fillers: vec![2], ..Default::default() }], ..Default::default() };
+        let (cuts, skipped) = word_cuts(&split(&parts), &parts, &[], &[ask(1, 1, 2, "So, um,")], &facts);
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert_eq!((cuts[0].from, cuts[0].to, cuts[0].s, cuts[0].e, cuts[0].kind), (1, 2, 0.5, 0.9, Kind::Filler));
+        let (cuts, _) = word_cuts(&split(&parts), &parts, &[], &[ask(1, 3, 4, "the app")], &facts);
+        assert_eq!((cuts[0].from, cuts[0].to), (2, 4), "a cut without a filler is Claude's as it is");
     }
 
     #[test]

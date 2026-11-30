@@ -24,7 +24,23 @@ pub fn in_line(words: &[String]) -> Vec<Repeat> {
 
 fn said_again(words: &[String], at: usize, n: usize) -> bool {
     let (a, b) = (&words.get(at..at + n), &words.get(at + n..at + 2 * n));
-    matches!((a, b), (Some(a), Some(b)) if a == b && a.iter().all(|w| !w.is_empty()))
+    let same = matches!((a, b), (Some(a), Some(b)) if a == b && a.iter().all(|w| !w.is_empty()));
+    same && !(n == 1 && EMPHASIS.contains(&words[at].as_str()))
+}
+
+/// Words said twice on purpose ("really really", "no no", "sehr sehr"): a double of one is emphasis, not a stutter.
+const EMPHASIS: [&str; 22] = [
+    "really", "very", "so", "much", "many", "way", "far", "super", "too", "more", "no", "yes", "yeah", "please", "bye", "ha",
+    "sehr", "ganz", "viel", "ja", "nein", "nie",
+];
+
+/// Whether the word at `pos` (1-based) is one copy of an emphasis double; `pos` of its twin if so.
+pub fn emphasis_twin(words: &[String], pos: usize) -> Option<usize> {
+    let w = words.get(pos.checked_sub(1)?)?;
+    if !EMPHASIS.contains(&w.as_str()) {
+        return None;
+    }
+    [pos.checked_sub(1), Some(pos + 1)].into_iter().flatten().filter(|&p| p >= 1).find(|&p| words.get(p - 1) == Some(w))
 }
 
 #[cfg(test)]
@@ -51,6 +67,21 @@ mod tests {
         // Eval case 02: two false starts, the second five words long, before the full sentence.
         let got = repeats("You take the you take the flour and you take the flour and sift it");
         assert_eq!(got, [((1, 3), (4, 6)), ((4, 8), (9, 13))]);
+    }
+
+    #[test]
+    fn an_emphasis_double_is_not_a_repeat() {
+        // Eval case 06: "really really" for emphasis was tagged and then cut as a stutter.
+        assert!(repeats("I really really like how fast it is").is_empty());
+        assert!(repeats("No, no, that is wrong").is_empty());
+        assert_eq!(repeats("It is so so the the best"), [((5, 5), (6, 6))]);
+    }
+
+    #[test]
+    fn an_emphasis_twin_is_found_on_either_side() {
+        let words: Vec<String> = "I really really like it".split_whitespace().map(crate::autocut::similar::token).collect();
+        assert_eq!((emphasis_twin(&words, 2), emphasis_twin(&words, 3)), (Some(3), Some(2)));
+        assert_eq!((emphasis_twin(&words, 1), emphasis_twin(&words, 4), emphasis_twin(&words, 9)), (None, None, None));
     }
 
     #[test]

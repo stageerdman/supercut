@@ -11,6 +11,7 @@ use super::lines::{Line, PartWords};
 use serde::Serialize;
 
 pub use pauses::Pause;
+pub use repeats::emphasis_twin;
 
 /// A phrase said twice in a row inside a line: words `first` then again as `again` (1-based, inclusive).
 #[derive(Serialize, Debug, Clone, Copy, PartialEq)]
