@@ -91,7 +91,7 @@ function paintEdit() {
   timeline.paintCuts(); // with the notes lane
   notes.paint(); // the open-notes chip
   renderTime();
-  preview.changed();
+  preview.changed({ drag: live !== null });
   paintExport(); // all cut → Export can't run
 }
 
