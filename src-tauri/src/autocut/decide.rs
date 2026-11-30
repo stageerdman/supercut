@@ -60,7 +60,7 @@ pub fn keep_last_takes(mut picks: Picks, groups: &[Vec<u32>]) -> Decided {
     Decided { picks, by_rule }
 }
 
-/// All of a run's cuts in play order: dropped lines, words cut from kept lines, then pauses shortened as the
+/// All of a run's cuts in play order: dropped lines, words cut from kept lines, tagged fillers, then pauses shortened as the
 /// user's `tighten` setting asks, where nothing else cuts. Also the warnings for word cuts refused.
 /// Times come from the words and the audio, never from Claude.
 pub fn cuts(lines: &[Line], parts: &[PartWords], decided: &Decided, groups: &[Vec<u32>], facts: &Facts, tighten: Tighten) -> (Vec<Cut>, Vec<String>) {
@@ -69,6 +69,8 @@ pub fn cuts(lines: &[Line], parts: &[PartWords], decided: &Decided, groups: &[Ve
     let mut all = line_cuts(lines, decided, groups);
     let (words, skipped) = ops::word_cuts(lines, parts, &dropped, &picks.cut_words, facts);
     all.extend(words);
+    let fillers = ops::filler_cuts(lines, parts, &dropped, facts, &all);
+    all.extend(fillers);
     if let Some(rule) = tighten.rule() {
         let pauses = ops::pause_cuts(lines, &facts.pauses, rule, &all);
         all.extend(pauses);

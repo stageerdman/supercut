@@ -27,6 +27,25 @@ pub fn word_cuts(lines: &[Line], parts: &[PartWords], dropped: &[u32], asked: &[
     (cuts, skipped)
 }
 
+/// Every tagged filler (a pure hesitation sound) in a line that stays, cut by the app, except where another
+/// cut already covers it. Claude no longer has to list each "um".
+pub fn filler_cuts(lines: &[Line], parts: &[PartWords], dropped: &[u32], facts: &Facts, taken: &[Cut]) -> Vec<Cut> {
+    let free = |c: &Cut| !taken.iter().any(|t| t.part == c.part && t.s < c.e && c.s < t.e);
+    facts
+        .lines
+        .iter()
+        .flat_map(|f| f.fillers.iter().map(move |&w| (f.line, w)))
+        .filter_map(|(id, w)| {
+            let line = lines.iter().find(|l| l.id == id).expect("facts are found in these lines");
+            let text = facts::words_of(line).get(w - 1)?.clone();
+            let ask = WordCut { line: id, from: w, to: w, text, kind: Kind::Filler, reason: "Filler".into() };
+            word_cut(line, parts, dropped, &ask).ok()
+        })
+        .filter(free)
+        .map(|c| Cut { source: Source::Rule, ..c })
+        .collect()
+}
+
 fn word_cut(line: &Line, parts: &[PartWords], dropped: &[u32], wc: &WordCut) -> Result<Cut, &'static str> {
     if dropped.contains(&line.id) {
         return Err("the whole line goes");
@@ -92,6 +111,17 @@ mod tests {
         let other = |from, to, text| WordCut { kind: Kind::Other, ..ask(1, from, to, text) };
         let (cuts, _) = word_cuts(&split(&parts), &parts, &[], &[other(2, 2, "um"), other(3, 3, "we")], &facts);
         assert_eq!(cuts.iter().map(|c| c.kind).collect::<Vec<_>>(), [Kind::Filler, Kind::Other], "an untagged word keeps Claude's kind");
+    }
+
+    #[test]
+    fn tagged_fillers_in_kept_lines_are_cut_once_by_the_app() {
+        let parts = [part(1, "So um we start. Uh bye.")]; // "um" 0.5–0.9 · "Uh" 2.0–2.4
+        let lines = split(&parts);
+        let tag = |line, fillers| facts::LineFacts { line, fillers, ..Default::default() };
+        let facts = Facts { lines: vec![tag(1, vec![2]), tag(2, vec![1])], ..Default::default() };
+        let got = filler_cuts(&lines, &parts, &[2], &facts, &[]);
+        assert_eq!(got.iter().map(|c| (c.line, c.s, c.e, c.kind, c.source)).collect::<Vec<_>>(), [(1, 0.5, 0.9, Kind::Filler, Source::Rule)], "line 2 is dropped");
+        assert!(filler_cuts(&lines, &parts, &[2], &facts, &got).is_empty(), "already cut by Claude: not cut twice");
     }
 
     #[test]

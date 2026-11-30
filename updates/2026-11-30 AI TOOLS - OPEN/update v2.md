@@ -65,7 +65,7 @@ update site, check Start opens the new build.
 - [x] Phase 3 — Pauses are the app's job
 - [x] Phase 4 — Kinds from the app
 - [x] Phase 5 — Descriptions (in RULES; schema descriptions measured worse, see note)
-- [ ] Phase 6 — `cut_fillers`
+- [x] Phase 6 — `cut_fillers` (app cuts tagged fillers; prompt unchanged, see note)
 - [ ] Phase 7 — Dry run
 - [ ] Phase 8 — Release
 
@@ -78,6 +78,7 @@ update site, check Start opens the new build.
 | phase 3 | 0.988 / 0.998 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.11 |
 | phase 4 | 0.998 / 0.998 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.11 |
 | phase 5 | 0.998 / 0.998 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.09 |
+| phase 6 | 0.990 / 0.990 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.09 |
 
 Phase 2 note: the first drop-only run scored 0.984. Claude missed the middle restart in case 02 ("you take
 the flour and"). Cause: the repeat tag only looked at phrases of up to 4 words, so this 5-word restart got no
@@ -104,3 +105,14 @@ RULES names every field and the schema has no descriptions. Rewriting the cut_wo
 kept them (case 02 fell to 0.79–0.85). What shipped: `[false start]` is folded into the group list ("2, 3 (2
 broken off)") and the tag stays only for a false start outside any group; check says "don't flag emphasis you
 kept"; the pause tag says what it is for ("often the speaker lost the thread, look at what follows").
+
+Phase 6 note — **shipped as an app-side safety net, not as a prompt change.** The app now cuts every tagged
+filler (a pure hesitation sound: um, uh, äh…) in a line that stays, unless another cut covers it
+(`ops::filler_cuts`, `source: rule`). No new schema field. Telling Claude "the app cuts these, leave them out"
+did cut output tokens (~5.4k → ~3.9k per run), but in 3 runs out of 3 Claude then cut an emphatic "really" in
+case 06 (wrong = 1). Adding "like really really" as an example fixed that and broke case 02's restarts again
+(mean 0.982). So the prompt stays as in phase 5 and Claude still lists fillers. The app's cut is what makes
+sure a tagged filler goes even when Claude forgets one (phase 5 had a run where case 06 cut 0/4). The gate
+ran on that final state. "Then the eggs go." (case 02) is missed in about half of all runs since phase 3. It is
+a full sentence said again in other words, which Claude judges differently from run to run: a case for a
+later look, not a regression of one phase.
