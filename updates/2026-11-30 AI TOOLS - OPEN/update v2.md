@@ -60,7 +60,7 @@ Update the docs (README of eval, v1 notes on repeats), bump the version, `npm ru
 update site, check Start opens the new build.
 
 ## Status
-- [ ] Phase 1 — Token fix
+- [x] Phase 1 — Token fix
 - [ ] Phase 2 — `keep` goes
 - [ ] Phase 3 — Pauses are the app's job
 - [ ] Phase 4 — Kinds from the app
@@ -73,3 +73,4 @@ update site, check Start opens the new build.
 | after | accuracy (runs) | wrong / broken | pauses | tokens / run | $ / run |
 |---|---|---|---|---|---|
 | baseline | 0.994 / 0.980 | 0 / 0 | 4/7 · 6/7 | ~80k | $0.22 |
+| phase 1 | 0.998 / 0.990 | 0 / 0 | 6/7 · 6/7 | ~23k | $0.14 |

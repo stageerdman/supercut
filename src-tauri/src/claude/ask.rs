@@ -25,12 +25,15 @@ pub struct Ask<'a> {
 /// Fast and good enough to judge takes; the user's default model may be slower.
 const MODEL: &str = "sonnet";
 
+/// `--system-prompt` replaces Claude Code's own coding prompt, and no settings, skills or slash
+/// commands load: ~8.9k → ~2.3k context tokens per call, same picks.
 pub fn args(ask: &Ask) -> Vec<String> {
     let flags = ["-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--strict-mcp-config", "--no-session-persistence"];
-    let mut args: Vec<String> = flags.iter().map(|s| s.to_string()).collect();
+    let quiet = ["--setting-sources", "", "--disable-slash-commands"];
+    let mut args: Vec<String> = flags.iter().chain(&quiet).map(|s| s.to_string()).collect();
     args.extend(["--model", MODEL, "--json-schema"].map(String::from));
     args.push(ask.schema.to_string());
-    args.extend(["--append-system-prompt".to_owned(), ask.system.to_owned()]);
+    args.extend(["--system-prompt".to_owned(), ask.system.to_owned()]);
     args
 }
 
@@ -153,7 +156,10 @@ mod tests {
         let after = |flag: &str| a[a.iter().position(|x| x == flag).unwrap() + 1].clone();
         assert_eq!(after("--tools"), "");
         assert_eq!(after("--json-schema"), r#"{"type":"object"}"#);
-        assert_eq!(after("--append-system-prompt"), "rules");
+        assert_eq!(after("--system-prompt"), "rules", "replaces Claude Code's coding prompt");
+        assert!(!a.contains(&"--append-system-prompt".to_owned()));
+        assert_eq!(after("--setting-sources"), "", "no user or project settings");
+        assert!(a.contains(&"--disable-slash-commands".to_owned()), "no skills or commands in context");
         assert_eq!(after("--output-format"), "stream-json");
     }
 
