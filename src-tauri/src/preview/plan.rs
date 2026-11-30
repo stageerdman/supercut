@@ -66,7 +66,7 @@ fn first_frame(span: &Span) -> u64 {
     (span.s * FPS as f64).round() as u64
 }
 
-fn secs(frames: u64) -> f64 {
+pub fn secs(frames: u64) -> f64 {
     frames as f64 / FPS as f64
 }
 
@@ -186,9 +186,11 @@ pub const QUIET: [&str; 5] = ["-hide_banner", "-loglevel", "error", "-nostdin", 
 /// with 512 sound samples still queued, 10.7 ms lost per piece.
 pub fn piece_args(piece: &Piece, size: (u32, u32), enc: Encoder, out: &Path) -> Vec<String> {
     let (w, h, n) = (size.0, size.1, piece.frames);
-    // tpad: a piece that runs to the part's very end still gets its last frame (the source may stop a hair short).
+    // fps start_time=0: a piece that starts between two source frames has its first picture a hair after 0; without
+    // it the muxer filled frame 0 with a copy, one frame too many. tpad: a piece that runs to the part's very end
+    // still gets its last frame (the source may stop a hair short).
     let vf = format!(
-        "fps={FPS},scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=0.2,trim=end_frame={n}"
+        "fps={FPS}:start_time=0,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=0.2,trim=end_frame={n}"
     );
     let af = format!("aresample={RATE},aformat=channel_layouts=stereo,apad,atrim=end_sample={}", n as u64 * RATE / FPS as u64);
     let mut a: Vec<String> = QUIET.map(String::from).to_vec();

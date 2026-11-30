@@ -215,16 +215,19 @@ fn preview_spans(session: &Shared, spans: &[PartSpan], enc: preview::Encoder) ->
 }
 
 /// The edit's preview (preview/mod.rs): the kept spans, in play order, rendered into one file that plays over every
-/// cut without a seek. A newer call makes an older one stop early (`PreviewStale`: expected, so not logged).
+/// cut without a seek. `around` (preview seconds of a fresh cut): only the window near it, ready at once; the caller
+/// then asks again without it for the whole. A newer call makes an older one stop early (`PreviewStale`: expected,
+/// so not logged).
 #[tauri::command]
-async fn preview(session: State<'_, Shared>, spans: Vec<PartSpan>, width: u32, height: u32) -> Result<preview::Preview, AppError> {
+async fn preview(session: State<'_, Shared>, spans: Vec<PartSpan>, width: u32, height: u32, around: Option<f64>) -> Result<preview::Preview, AppError> {
     let t = preview::ticket();
     let trace = format!("preview-{t}");
     let ff = audio::bundled_ffmpeg();
     let enc = preview::encoder(&ff, &trace);
     let spans = preview_spans(&session, &spans, enc)?;
     let made = tauri::async_runtime::spawn_blocking(move || {
-        let made = preview::render(&ff, &preview::dir(), &spans, (width, height), enc, &|| preview::latest(t), &trace);
+        let want =preview::Want { spans: &spans, size: (width, height), enc, around };
+        let made = preview::render(&ff, &preview::dir(), &want, &|| preview::latest(t), &trace);
         match &made {
             Err(e) if *e != AppError::PreviewStale => log::error("preview", &trace, e.to_string()),
             _ => {}
