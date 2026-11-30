@@ -1,10 +1,11 @@
-//! Claude's cut operations → cuts. Claude names words by position and asks for "shorten pauses" as a rule;
-//! the app turns both into exact times from the words and the real pauses, and refuses what doesn't fit.
+//! Cut operations → cuts. Claude names words by position; the user's tighten setting names a pause rule.
+//! The app turns both into exact times from the words and the real pauses, and refuses what doesn't fit.
 
 use super::decide::{Cut, Source};
 use super::facts::{self, Pause};
 use super::lines::{Line, PartWords};
-use crate::claude::picks::{Kind, ShortenPauses, WordCut};
+use super::tighten::ShortenPauses;
+use crate::claude::picks::{Kind, WordCut};
 
 /// Never shorten a pause to less than this: the cut would sound like a jump.
 const MIN_KEEP_S: f64 = 0.15;
@@ -61,7 +62,7 @@ pub fn pause_cuts(lines: &[Line], pauses: &[Pause], rule: ShortenPauses, taken: 
 fn pause_cut(lines: &[Line], p: &Pause, s: f64, e: f64) -> Cut {
     let line = lines.iter().find(|l| l.id == p.line).expect("pauses are placed in lines");
     let at = line.from + p.after_word.unwrap_or(line.to - line.from);
-    Cut { line: p.line, part: p.part, from: at, to: at, s, e, reason: "Long pause".into(), kind: Kind::Pause, source: Source::Claude, instead: None }
+    Cut { line: p.line, part: p.part, from: at, to: at, s, e, reason: "Long pause".into(), kind: Kind::Pause, source: Source::Rule, instead: None }
 }
 
 #[cfg(test)]

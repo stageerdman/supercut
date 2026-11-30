@@ -16,6 +16,7 @@ mod ops;
 mod prompt;
 pub mod record;
 mod similar;
+pub mod tighten;
 
 use crate::claude::ask::{self, Ask, Reply, Usage};
 use crate::claude::picks;
@@ -29,6 +30,7 @@ use record::Run;
 use serde::Serialize;
 use std::path::Path;
 use std::time::Duration;
+use tighten::Tighten;
 
 pub use prompt::RULES;
 
@@ -50,10 +52,11 @@ pub struct Proposal {
 }
 
 /// The engine without I/O. `custom_rules` are the user's own editing rules (they win over the built-in ones);
-/// `ask_claude` gets the question and returns Claude's reply.
+/// `tighten` is how far the app shortens pauses; `ask_claude` gets the question and returns Claude's reply.
 pub fn propose(
     parts: &[PartWords],
     custom_rules: &[String],
+    tighten: Tighten,
     ask_claude: impl FnOnce(&Ask) -> Result<Reply, AppError>,
 ) -> Result<Proposal, AppError> {
     let lines = lines::split(parts);
@@ -66,18 +69,19 @@ pub fn propose(
     let Reply { answer, model, usage } = ask_claude(&Ask { prompt: &transcript, system: &system, schema: &schema })?;
     let sizes: Vec<usize> = lines.iter().map(|l| facts::words_of(l).len()).collect();
     let decided = decide::keep_last_takes(picks::parse(answer.clone(), &sizes)?, &groups);
-    let (cuts, skipped) = decide::cuts(&lines, parts, &decided, &groups, &facts);
+    let (cuts, skipped) = decide::cuts(&lines, parts, &decided, &groups, &facts, tighten);
     let dry_run = dry_run::check(&cuts, skipped, parts);
     let notes = notes::notes(&lines, &decided.picks.check);
     let (app, rules, custom) = (record::app_build(), record::rules_version(), custom_rules.to_vec());
-    let run = Run { app, model, rules, custom, lines, groups, facts, answer, dry_run: dry_run.clone() };
+    let run = Run { app, model, rules, custom, tighten, lines, groups, facts, answer, dry_run: dry_run.clone() };
     Ok(Proposal { cuts, notes, dry_run, run: Some(run), usage })
 }
 
-/// The real thing: this Mac's `claude` at `bin`, with the user's `custom_rules`. `trace` tags the log lines.
-pub fn run(bin: &Path, parts: &[PartWords], custom_rules: &[String], trace: &str) -> Result<Proposal, AppError> {
-    let p = propose(parts, custom_rules, |q| ask::ask(bin, q, LIMIT, trace))?;
-    let counts = format!("{} cuts, {} notes proposed, {} custom rules", p.cuts.len(), p.notes.len(), custom_rules.len());
+/// The real thing: this Mac's `claude` at `bin`, with the user's `custom_rules` and `tighten` setting.
+/// `trace` tags the log lines.
+pub fn run(bin: &Path, parts: &[PartWords], custom_rules: &[String], tighten: Tighten, trace: &str) -> Result<Proposal, AppError> {
+    let p = propose(parts, custom_rules, tighten, |q| ask::ask(bin, q, LIMIT, trace))?;
+    let counts = format!("{} cuts, {} notes proposed, {} custom rules, pauses {tighten:?}", p.cuts.len(), p.notes.len(), custom_rules.len());
     log::info("autocut", trace, counts);
     Ok(p)
 }
@@ -101,7 +105,7 @@ mod tests {
     fn claude_sees_numbered_lines_and_the_groups() {
         let mut seen = String::new();
         let answer = json!({"drop": []});
-        propose(&[part(1, RETAKES)], &[], |q| {
+        propose(&[part(1, RETAKES)], &[], Tighten::Off, |q| {
             seen = q.prompt.to_owned();
             reply(answer)
         })
@@ -112,7 +116,7 @@ mod tests {
     #[test]
     fn the_last_take_is_kept_even_if_claude_picks_the_first() {
         let answer = json!({"drop": [{"id": 3, "reason": "worse"}]});
-        let cuts = propose(&[part(1, RETAKES)], &[], |_| reply(answer)).unwrap().cuts;
+        let cuts = propose(&[part(1, RETAKES)], &[], Tighten::Off, |_| reply(answer)).unwrap().cuts;
         assert_eq!(cuts.len(), 1);
         assert_eq!((cuts[0].from, cuts[0].to, cuts[0].reason.as_str()), (2, 7, decide::EARLIER_TAKE));
         assert_eq!((cuts[0].source, cuts[0].instead), (Source::Rule, Some(3)));
@@ -121,8 +125,8 @@ mod tests {
     #[test]
     fn the_run_record_keeps_what_claude_read_and_answered() {
         let answer = json!({"drop": [{"id": 3, "reason": "worse"}]});
-        let run = propose(&[part(1, RETAKES)], &["Keep every joke.".into()], |_| reply(answer.clone())).unwrap().run.unwrap();
-        assert_eq!(run.model.as_deref(), Some("claude-test-1"));
+        let run = propose(&[part(1, RETAKES)], &["Keep every joke.".into()], Tighten::Tight, |_| reply(answer.clone())).unwrap().run.unwrap();
+        assert_eq!((run.model.as_deref(), run.tighten), (Some("claude-test-1"), Tighten::Tight));
         assert_eq!((run.rules, run.custom), (record::rules_version(), vec!["Keep every joke.".to_owned()]));
         assert_eq!(run.lines.iter().map(|l| l.text.as_str()).collect::<Vec<_>>()[1], "This is my new video.");
         assert_eq!((run.groups, run.answer), (vec![vec![2, 3]], answer), "the raw answer, before the last-take rule");
@@ -132,7 +136,7 @@ mod tests {
     fn custom_rules_reach_claude() {
         let mut system = String::new();
         let answer = json!({"drop": []});
-        propose(&[part(1, "Hi.")], &["Keep every joke.".into()], |q| {
+        propose(&[part(1, "Hi.")], &["Keep every joke.".into()], Tighten::Off, |q| {
             system = q.system.to_owned();
             reply(answer)
         })
@@ -142,20 +146,20 @@ mod tests {
 
     #[test]
     fn nothing_said_means_no_call() {
-        assert_eq!(propose(&[part(1, "")], &[], |_| panic!("asked Claude about nothing")), Ok(Proposal::default()));
+        assert_eq!(propose(&[part(1, "")], &[], Tighten::Off, |_| panic!("asked Claude about nothing")), Ok(Proposal::default()));
     }
 
     #[test]
     fn claudes_check_list_becomes_notes_beside_the_cuts() {
         let answer = json!({"drop": [{"id": 2, "reason": "earlier take"}], "check": [{"line": 3, "why": "Two good takes. Listen?"}]});
-        let p = propose(&[part(1, RETAKES)], &[], |_| reply(answer)).unwrap();
+        let p = propose(&[part(1, RETAKES)], &[], Tighten::Off, |_| reply(answer)).unwrap();
         assert_eq!(p.cuts.len(), 1);
         assert_eq!(p.notes, [Note { part: 1, s: 3.5, e: 6.4, text: "Two good takes. Listen?".into(), color: None }]);
     }
 
     #[test]
     fn an_answer_that_drops_an_unknown_line_is_an_error() {
-        let err = propose(&[part(1, RETAKES)], &[], |_| reply(json!({"drop": [{"id": 9, "reason": "x"}]}))).unwrap_err();
+        let err = propose(&[part(1, RETAKES)], &[], Tighten::Off, |_| reply(json!({"drop": [{"id": 9, "reason": "x"}]}))).unwrap_err();
         assert!(matches!(err, AppError::ClaudeFailed(_)));
     }
 
@@ -165,7 +169,7 @@ mod tests {
             "autocut",
             r#"cat > /dev/null; echo '{"type":"system","subtype":"init","model":"claude-sonnet-x"}'; echo '{"type":"result","is_error":false,"structured_output":{"drop":[{"id":2,"reason":"earlier take"}]}}'"#,
         );
-        let p = run(&bin, &[part(5, RETAKES)], &[], "test").unwrap();
+        let p = run(&bin, &[part(5, RETAKES)], &[], Tighten::Off, "test").unwrap();
         let cut = Cut { line: 2, part: 5, from: 2, to: 7, s: 1.0, e: 3.4, reason: "earlier take".into(), kind: Kind::Other, source: Source::Claude, instead: Some(3) };
         assert_eq!(p.cuts, [cut]);
         assert!(p.notes.is_empty());
@@ -176,11 +180,11 @@ mod tests {
     fn end_to_end_with_every_cut_operation_and_the_dry_run() {
         let bin = fake::claude(
             "autocut-ops",
-            r#"cat > /dev/null; echo '{"type":"result","is_error":false,"structured_output":{"drop":[{"id":3,"reason":"Outro","kind":"other"}],"cut_words":[{"line":2,"from":2,"to":2,"text":"um","kind":"filler","reason":"Filler"}],"shorten_pauses":{"min_s":1.0,"keep_s":0.4}}}'"#,
+            r#"cat > /dev/null; echo '{"type":"result","is_error":false,"structured_output":{"drop":[{"id":3,"reason":"Outro","kind":"other"}],"cut_words":[{"line":2,"from":2,"to":2,"text":"um","kind":"filler","reason":"Filler"}]}}'"#,
         );
         // Hi 0–0.4 · 2 s silence · So 2.5, um 3.0–3.4, we, start. · Bye. 4.5–4.9
         let talking = vec![crate::speech::Span { s: 0.0, e: 0.45 }, crate::speech::Span { s: 2.45, e: 4.95 }];
-        let p = run(&bin, &[PartWords { speech: talking, ..part(1, "Hi. | So um we start. Bye.") }], &[], "test").unwrap();
+        let p = run(&bin, &[PartWords { speech: talking, ..part(1, "Hi. | So um we start. Bye.") }], &[], Tighten::Natural, "test").unwrap();
         let got: Vec<_> = p.cuts.iter().map(|c| (c.line, c.kind, (c.s * 100.0).round() / 100.0, (c.e * 100.0).round() / 100.0)).collect();
         assert_eq!(got, [(1, Kind::Pause, 0.65, 2.25), (2, Kind::Filler, 3.0, 3.4), (3, Kind::Other, 4.5, 4.9)]);
         let totals: Vec<_> = p.dry_run.kinds.iter().map(|k| (k.kind, k.count, k.seconds)).collect();
@@ -198,7 +202,7 @@ mod tests {
             "autocut-rules",
             r#"cat > /dev/null; case "$*" in *"- Keep every joke."*) echo '{"type":"result","is_error":false,"structured_output":{"drop":[]}}';; *) echo 'rule missing' >&2; exit 3;; esac"#,
         );
-        let p = run(&bin, &[part(1, "Hi.")], &["Keep every joke.".into()], "test").unwrap();
+        let p = run(&bin, &[part(1, "Hi.")], &["Keep every joke.".into()], Tighten::Off, "test").unwrap();
         assert!(p.cuts.is_empty() && p.run.is_some());
     }
 }

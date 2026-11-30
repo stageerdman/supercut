@@ -19,6 +19,8 @@ pub struct Run {
     pub rules: String,
     /// The user's own rules, as sent.
     pub custom: Vec<String>,
+    /// The user's pause setting the app cut with.
+    pub tighten: super::tighten::Tighten,
     /// The numbered lines exactly as Claude read them (words may be fixed later).
     pub lines: Vec<Line>,
     /// What `similar::groups` hinted.

@@ -23,12 +23,10 @@ pub fn clean(rules: Vec<String>) -> Vec<String> {
 
 /// No file yet means no rules. A file that isn't a list of strings is an error, never "no rules".
 pub fn load(file: &Path) -> Result<Vec<String>, AppError> {
-    let text = match std::fs::read_to_string(file) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(err(file, &e)),
-    };
-    serde_json::from_str(&text).map_err(|e| err(file, &e))
+    match crate::atomic::read(file).map_err(|e| err(file, &e))? {
+        Some(text) => serde_json::from_str(&text).map_err(|e| err(file, &e)),
+        None => Ok(Vec::new()),
+    }
 }
 
 /// Cleans, then writes through a temp file and a rename, so a save is all or nothing. Returns what was stored.

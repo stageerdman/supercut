@@ -4,13 +4,15 @@
 use super::facts::Facts;
 use super::lines::{Line, PartWords};
 use super::ops;
+use super::tighten::Tighten;
 use crate::claude::picks::{Dropped, Kind, Picks};
 use serde::Serialize;
 
 /// The hover adds which take was kept ("· kept “…”"), so the reason doesn't say it again.
 pub const EARLIER_TAKE: &str = "Earlier take";
 
-/// Who made a cut: Claude, or our last-take rule overriding Claude. Tells "Claude was wrong" from "our rule was".
+/// Who made a cut: Claude, or one of our rules (the last take overriding Claude, the user's pause setting).
+/// Tells "Claude was wrong" from "our rule was".
 #[derive(Serialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Source {
@@ -58,15 +60,16 @@ pub fn keep_last_takes(mut picks: Picks, groups: &[Vec<u32>]) -> Decided {
     Decided { picks, by_rule }
 }
 
-/// All of a run's cuts in play order: dropped lines, words cut from kept lines, then shortened pauses where
-/// nothing else cuts. Also the warnings for word cuts refused. Times come from the words and the audio, never from Claude.
-pub fn cuts(lines: &[Line], parts: &[PartWords], decided: &Decided, groups: &[Vec<u32>], facts: &Facts) -> (Vec<Cut>, Vec<String>) {
+/// All of a run's cuts in play order: dropped lines, words cut from kept lines, then pauses shortened as the
+/// user's `tighten` setting asks, where nothing else cuts. Also the warnings for word cuts refused.
+/// Times come from the words and the audio, never from Claude.
+pub fn cuts(lines: &[Line], parts: &[PartWords], decided: &Decided, groups: &[Vec<u32>], facts: &Facts, tighten: Tighten) -> (Vec<Cut>, Vec<String>) {
     let picks = &decided.picks;
     let dropped: Vec<u32> = picks.drop.iter().map(|d| d.id).collect();
     let mut all = line_cuts(lines, decided, groups);
     let (words, skipped) = ops::word_cuts(lines, parts, &dropped, &picks.cut_words);
     all.extend(words);
-    if let Some(rule) = picks.shorten_pauses {
+    if let Some(rule) = tighten.rule() {
         let pauses = ops::pause_cuts(lines, &facts.pauses, rule, &all);
         all.extend(pauses);
     }
@@ -107,7 +110,7 @@ mod tests {
     use super::super::facts::Pause;
     use super::super::lines::{sample::part, split};
     use super::*;
-    use crate::claude::picks::{ShortenPauses, WordCut};
+    use crate::claude::picks::WordCut;
 
     fn picks(drop: &[u32]) -> Picks {
         let drop = drop.iter().map(|&id| Dropped { id, reason: "claude".into(), kind: Kind::Fumble }).collect();
@@ -116,7 +119,7 @@ mod tests {
 
     /// Cuts of the lines in `parts`, with no facts found.
     fn line_cuts_of(parts: &[PartWords], d: &Decided, groups: &[Vec<u32>]) -> Vec<Cut> {
-        cuts(&split(parts), parts, d, groups, &Facts::default()).0
+        cuts(&split(parts), parts, d, groups, &Facts::default(), Tighten::Off).0
     }
 
     /// The dropped lines, sorted; every other line stays.
@@ -157,12 +160,13 @@ mod tests {
         let parts = [part(1, "Take one. So um yes.")];
         let mut p = picks(&[1]);
         p.cut_words = vec![WordCut { line: 2, from: 2, to: 2, text: "um".into(), kind: Kind::Filler, reason: "Filler".into() }];
-        p.shorten_pauses = Some(ShortenPauses { min_s: 0.8, keep_s: 0.3 });
         let facts = Facts { pauses: vec![Pause { part: 1, line: 2, after_word: None, s: 2.4, e: 4.0 }], ..Default::default() };
         let d = Decided { picks: p, by_rule: vec![] };
-        let (got, skipped) = cuts(&split(&parts), &parts, &d, &[], &facts);
+        let (got, skipped) = cuts(&split(&parts), &parts, &d, &[], &facts, Tighten::Natural);
         assert_eq!(got.iter().map(|c| (c.line, c.kind)).collect::<Vec<_>>(), [(1, Kind::Fumble), (2, Kind::Filler), (2, Kind::Pause)]);
         assert!(skipped.is_empty());
+        assert_eq!(got[2].source, Source::Rule, "the user's setting cut the pause, not Claude");
+        assert_eq!(cuts(&split(&parts), &parts, &d, &[], &facts, Tighten::Off).0.len(), 2, "off keeps every pause");
     }
 
     #[test]

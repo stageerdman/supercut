@@ -294,7 +294,7 @@ fn eval_live() {
                 let bin = bin.clone();
                 s.spawn(move || {
                     let t0 = std::time::Instant::now();
-                    let got = super::run(&bin, &[case.part()], &[], "eval");
+                    let got = super::run(&bin, &[case.part()], &[], Default::default(), "eval");
                     let seconds = (t0.elapsed().as_secs_f64() * 10.0).round() / 10.0;
                     match got {
                         Ok(p) => {

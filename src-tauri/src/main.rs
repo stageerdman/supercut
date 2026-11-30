@@ -26,6 +26,7 @@ mod pieces;
 mod preview;
 mod proxy;
 mod rules;
+mod tighten;
 mod speech;
 mod store;
 mod swap;
@@ -115,7 +116,9 @@ async fn claude_self_test(app: tauri::AppHandle) -> Result<claude::picks::Picks,
 #[tauri::command]
 async fn auto_cut(session: State<'_, Shared>, library: State<'_, Library>, tracker: State<'_, usage::Tracker>, parts: Vec<autocut::lines::PartWords>) -> Result<autocut::Proposal, AppError> {
     let open = session.lock().unwrap().open_id().map(String::from);
-    let proposal = tauri::async_runtime::spawn_blocking(move || autocut::run(&claude::locate()?, &parts, &rules::load(&rules::path())?, "magic"))
+    let proposal = tauri::async_runtime::spawn_blocking(move || {
+        autocut::run(&claude::locate()?, &parts, &rules::load(&rules::path())?, tighten::load(&tighten::path())?, "magic")
+    })
         .await
         .map_err(|e| AppError::ClaudeFailed(e.to_string()))??;
     let _one_at_a_time = session.lock().unwrap(); // the tally rewrites project.json
@@ -146,6 +149,19 @@ fn get_rules() -> Result<Vec<String>, AppError> {
 fn save_rules(rules: Vec<String>) -> Result<Vec<String>, AppError> {
     let stored = rules::save(&rules::path(), rules)?;
     log::info("rules", "rules", format!("saved {} rules", stored.len()));
+    Ok(stored)
+}
+
+/// How far Magic Cut shortens pauses, as saved.
+#[tauri::command]
+fn get_tighten() -> Result<autocut::tighten::Tighten, AppError> {
+    tighten::load(&tighten::path())
+}
+
+#[tauri::command]
+fn save_tighten(tighten: autocut::tighten::Tighten) -> Result<autocut::tighten::Tighten, AppError> {
+    let stored = tighten::save(&tighten::path(), tighten)?;
+    log::info("tighten", "tighten", format!("saved {stored:?}"));
     Ok(stored)
 }
 
@@ -510,7 +526,7 @@ fn print_and_exit<T: Serialize>(result: Result<T, AppError>) -> ! {
 fn auto_cut_file(file: &Path) -> Result<autocut::Proposal, AppError> {
     let t = transcribe::transcribe_file(&parakeet::model_dir(), &audio::bundled_ffmpeg(), file, "cli", |_, _| {})?;
     let parts = [autocut::lines::PartWords { id: 1, words: t.words, speech: t.speech }];
-    let proposal = autocut::run(&claude::locate()?, &parts, &rules::load(&rules::path())?, "cli")?;
+    let proposal = autocut::run(&claude::locate()?, &parts, &rules::load(&rules::path())?, tighten::load(&tighten::path())?, "cli")?;
     record_magic(&Library::at_home(), &usage::Tracker::at_home(), None, &proposal, "cli");
     Ok(proposal)
 }
@@ -561,7 +577,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            claude_status, claude_setup, send_debug_report,claude_self_test, auto_cut, get_rules, save_rules, save_learning_log, save_learning_clip,
+            claude_status, claude_setup, send_debug_report,claude_self_test, auto_cut, get_rules, save_rules, get_tighten, save_tighten, save_learning_log, save_learning_clip,
             add_video, remove_part, swap_audio, use_camera_audio, transcribe_part, waveform, proxy, preview, export_video, export_cancel, export_target, export_reveal,
             list_projects, new_project, open_project, save_project, close_project, set_locked, delete_project, confirm_delete, sweep_projects,
             ui_log, update_check, update_install, update_restart, token_usage, token_usage_notes

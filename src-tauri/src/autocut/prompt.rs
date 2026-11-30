@@ -18,13 +18,12 @@ Each why is one plain line under 70 characters that says what to do, like \"Two 
 Leave color out unless the user's rules ask for a note colour (yellow, red, blue, violet or teal).\n\n\
 The app measured some facts and shows them as tags after a line: [filler 2,5] (words 2 and 5 are fillers), \
 [repeat 1-2=3-4] (words 1–2 said again as 3–4), [false start] (likely abandoned, said again next), \
-[pause 1.4 s after] or [pause 0.6 s after word 3] (real silence, measured on the audio). Tags are hints; you judge. \
+[pause 1.8 s after word 3] (a long silence mid-sentence, measured on the audio: maybe a stumble). Tags are hints; you judge. \
 Give every drop a kind: retake, false_start, fumble, filler, pause or other. \
 In lines you keep, you may cut words with cut_words: line, from and to (word positions as counted in that line, from 1), \
 text (exactly those words), kind and reason. Use it for fillers and stutters that add nothing; \
 keep repetition said on purpose for emphasis, and keep fillers that carry meaning. \
-When pauses are listed and the speech drags, ask once for shorten_pauses (for example min_s 0.8, keep_s 0.3): \
-the app shortens every pause that long. Never list pauses one by one.";
+The app shortens long pauses itself: never cut a pause.";
 
 /// The built-in rules, then the user's own rules (feature "Custom AI editing rules"), which win where they differ.
 pub fn system(custom: &[String]) -> String {
@@ -45,7 +44,11 @@ pub fn transcript(lines: &[Line], groups: &[Vec<u32>], facts: &Facts) -> String 
     out
 }
 
-/// " [filler 2,5] [repeat 1-2=3-4] [false start] [pause 0.6 s after word 3] [pause 1.4 s after]", only what was found.
+/// Silences inside a sentence this long may be a stumble: Claude sees them. Shorter ones, and those between
+/// sentences, are the app's to shorten and would only cost tokens.
+const STUMBLE_PAUSE_S: f64 = 1.5;
+
+/// " [filler 2,5] [repeat 1-2=3-4] [false start] [pause 1.8 s after word 3]", only what was found.
 fn tags(line: u32, facts: &Facts) -> String {
     let mut tags = Vec::new();
     if let Some(f) = facts.of_line(line) {
@@ -57,10 +60,8 @@ fn tags(line: u32, facts: &Facts) -> String {
             tags.push("false start".into());
         }
     }
-    tags.extend(facts.pauses_in(line).map(|p| match p.after_word {
-        Some(w) => format!("pause {:.1} s after word {w}", p.seconds()),
-        None => format!("pause {:.1} s after", p.seconds()),
-    }));
+    let stumbles = facts.pauses_in(line).filter(|p| p.seconds() >= STUMBLE_PAUSE_S);
+    tags.extend(stumbles.filter_map(|p| p.after_word.map(|w| format!("pause {:.1} s after word {w}", p.seconds()))));
     tags.iter().map(|t| format!(" [{t}]")).collect()
 }
 
@@ -88,17 +89,18 @@ mod tests {
         let facts = Facts {
             lines: vec![LineFacts { line: 1, fillers: vec![2], repeats: vec![Repeat { first: (3, 3), again: (4, 4) }], false_start: true }],
             pauses: vec![
-                Pause { part: 1, line: 1, after_word: Some(3), s: 1.0, e: 1.6 },
-                Pause { part: 1, line: 1, after_word: None, s: 2.4, e: 3.8 },
+                Pause { part: 1, line: 1, after_word: Some(3), s: 1.0, e: 2.8 },
+                Pause { part: 1, line: 1, after_word: Some(4), s: 3.0, e: 3.6 },
+                Pause { part: 1, line: 1, after_word: None, s: 4.0, e: 6.0 },
             ],
         };
-        let want = "1: So um we we go. [filler 2] [repeat 3=4] [false start] [pause 0.6 s after word 3] [pause 1.4 s after]\n2: Bye.\n";
-        assert_eq!(transcript(&lines, &[], &facts), want);
+        let want = "1: So um we we go. [filler 2] [repeat 3=4] [false start] [pause 1.8 s after word 3]\n2: Bye.\n";
+        assert_eq!(transcript(&lines, &[], &facts), want, "only long silences mid-sentence are shown");
     }
 
     #[test]
     fn the_rules_explain_the_operations() {
-        for rule in ["cut_words", "shorten_pauses", "Never list pauses one by one", "emphasis", "Give every drop a kind"] {
+        for rule in ["cut_words", "The app shortens long pauses itself", "emphasis", "Give every drop a kind"] {
             assert!(RULES.contains(rule), "missing: {rule}");
         }
     }

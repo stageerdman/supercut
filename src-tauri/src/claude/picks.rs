@@ -16,9 +16,6 @@ pub struct Picks {
     /// Words to cut out of lines that stay (fillers, stutters).
     #[serde(default)]
     pub cut_words: Vec<WordCut>,
-    /// The one rule-style operation: the app shortens every pause of `min_s` or more down to `keep_s`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shorten_pauses: Option<ShortenPauses>,
 }
 
 impl Picks {
@@ -63,12 +60,6 @@ pub struct WordCut {
     pub reason: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq, Clone, Copy)]
-pub struct ShortenPauses {
-    pub min_s: f64,
-    pub keep_s: f64,
-}
-
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub struct Check {
     pub line: u32,
@@ -102,12 +93,7 @@ pub fn schema() -> Value {
                     "text": {"type": "string"}, "kind": {"type": "string", "enum": KINDS}, "reason": {"type": "string"}
                 },
                 "required": ["line", "from", "to", "text", "kind", "reason"]
-            }},
-            "shorten_pauses": {
-                "type": "object",
-                "properties": {"min_s": {"type": "number"}, "keep_s": {"type": "number"}},
-                "required": ["min_s", "keep_s"]
-            }
+            }}
         },
         "required": ["drop"]
     })
@@ -147,7 +133,7 @@ mod tests {
         let p = parse(json!({"drop": [{"id": 1, "reason": "false start", "kind": "false_start"}]}), &[3, 3, 3]).unwrap();
         assert!(p.dropped(1) && !p.dropped(2) && !p.dropped(3), "every line not dropped stays");
         assert_eq!(p.drop[0], Dropped { id: 1, reason: "false start".into(), kind: Kind::FalseStart });
-        assert!(p.check.is_empty() && p.cut_words.is_empty() && p.shorten_pauses.is_none(), "all optional");
+        assert!(p.check.is_empty() && p.cut_words.is_empty(), "all optional");
     }
 
     #[test]
@@ -157,12 +143,12 @@ mod tests {
     }
 
     #[test]
-    fn word_cuts_and_shorten_pauses_are_read() {
+    fn word_cuts_are_read_and_an_older_pause_rule_is_ignored() {
         let answer = json!({"drop": [], "cut_words": [{"line": 1, "from": 2, "to": 2, "text": "um", "kind": "filler", "reason": "Filler"}],
             "shorten_pauses": {"min_s": 0.8, "keep_s": 0.3}});
         let p = parse(answer, &[4]).unwrap();
-        assert_eq!(p.cut_words[0], WordCut { line: 1, from: 2, to: 2, text: "um".into(), kind: Kind::Filler, reason: "Filler".into() });
-        assert_eq!(p.shorten_pauses, Some(ShortenPauses { min_s: 0.8, keep_s: 0.3 }));
+        assert_eq!(p.cut_words, [WordCut { line: 1, from: 2, to: 2, text: "um".into(), kind: Kind::Filler, reason: "Filler".into() }]);
+        assert!(schema()["properties"].get("shorten_pauses").is_none(), "pauses are the app's job");
     }
 
     #[test]
