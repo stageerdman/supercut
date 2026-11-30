@@ -67,7 +67,12 @@ async function today(spans, out) {
 }
 
 // --- candidate: a span is head + whole grid chunks + tail; each piece holds its own PCM sound; join = copy.
-const G = path.join(DIR, `grid-${C}`);
+// v2: pieces end their picture with trim=end_frame (not -frames:v, which stopped the output with 512 sound samples
+// still queued: 10.7 ms lost per piece, 1.34 s over 232), and the per-cut join is a WINDOW (pieces within ±WIN s of
+// the cut in the edit); the full join is timed apart as the background step.
+const G = path.join(DIR, `grid-${C}b`);
+const WIN = 60;
+const GRID_ONLY = process.argv[3] === 'gridonly'; // today's clips are cached from an earlier run: its times would lie
 function pieces(x) {
   const cuts = [x.s];
   for (let g = Math.ceil(x.s / C + 1e-9) * C; g < x.e - 1e-9; g += C) cuts.push(g);
@@ -80,20 +85,33 @@ const pieceFile = (p) => path.join(G, `piece-${Math.round(p.s * 1000)}-${frames(
 const pieceArgs = (p, out) => {
   const d = f6(frames(p.s, p.e) / FPS);
   return [...QUIET, '-threads', '2', '-hwaccel', 'videotoolbox', '-ss', p.s.toFixed(3), '-i', SRC,
-    '-vf', VF, '-frames:v', String(frames(p.s, p.e)), ...ENC,
+    '-vf', `${VF},trim=end_frame=${frames(p.s, p.e)}`, ...ENC,
     '-af', `aresample=48000,aformat=channel_layouts=stereo,apad=whole_dur=${d},atrim=duration=${d}`,
     '-c:a', 'pcm_s16le', '-f', 'mov', out];
 };
-async function grid(spans, out) {
+async function grid(spans, out, at) {
   const all = spans.flatMap(pieces);
   const todo = [...new Map(all.map((p) => [pieceFile(p), p])).entries()].filter(([f]) => !fs.existsSync(f));
   const clips = await timed(() => pool(todo.map(([f, p]) => () => run(pieceArgs(p, f)))));
+  let window = null;
+  let winPieces = 0;
+  if (at != null) { // the pieces whose place in the edit is within ±WIN s of the cut
+    let t = 0;
+    const near = [];
+    for (const p of all) { const d = frames(p.s, p.e) / FPS; if (t + d > at - WIN && t < at + WIN) near.push(p); t += d; }
+    const wl = path.join(G, 'window.txt');
+    fs.writeFileSync(wl, near.map((p) => `file '${pieceFile(p)}'\n`).join(''));
+    winPieces = near.length;
+    window = +(await timed(() => run([...QUIET, '-f', 'concat', '-safe', '0', '-i', wl, '-c', 'copy', '-f', 'mov', out.replace('.mov', '-w.mov')]))).toFixed(2);
+  }
   const list = path.join(G, 'list.txt');
   fs.writeFileSync(list, all.map((p) => `file '${pieceFile(p)}'\n`).join(''));
   const join = await timed(() => run([...QUIET, '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-f', 'mov', out]));
   const encoded = todo.reduce((t, [, p]) => t + frames(p.s, p.e) / FPS, 0);
-  return { pieces: all.length, newClips: todo.length, encodedS: +encoded.toFixed(1), clips: +clips.toFixed(2), join: +join.toFixed(2) };
+  return { pieces: all.length, newClips: todo.length, encodedS: +encoded.toFixed(1), clips: +clips.toFixed(2), window, winPieces, join: +join.toFixed(2) };
 }
+// Where the cut lands in the edit (seconds of kept video before it).
+const placeOf = (spans, a) => spans.reduce((t, x) => t + (x.s < a ? frames(x.s, Math.min(x.e, a)) / FPS : 0), 0);
 
 // Each stream's decoded length: the last time= of a null decode of that stream alone.
 function lengthOf(file, stream) {
@@ -124,14 +142,19 @@ async function main() {
   }
   let spans = [{ s: 0, e: LEN }];
   const rows = [];
-  const open = { today: await today(spans, path.join(T, 'p.mov')), grid: await grid(spans, path.join(G, 'p.mov')) };
+  const skip = { newClips: 0, encodedS: 0, clips: 0, join: 0 };
+  const open = { today: GRID_ONLY ? skip : await today(spans, path.join(T, 'p.mov')), grid: await grid(spans, path.join(G, 'p.mov')) };
   console.log(JSON.stringify({ edit: 'open (first preview)', ...open }));
   let k = 0;
   for (const [a, b] of cutsOf(CUTS)) {
     spans = cut(spans, a, b);
-    const row = { edit: ++k, cut: [a, b], spans: spans.length, today: await today(spans, path.join(T, `p${k}.mov`)), grid: await grid(spans, path.join(G, `p${k}.mov`)) };
+    const row = { edit: ++k, cut: [a, b], spans: spans.length,
+      today: GRID_ONLY ? { ...skip } : await today(spans, path.join(T, `p${k}.mov`)),
+      grid: await grid(spans, path.join(G, `p${k}.mov`), placeOf(spans, a)) };
     row.today.total = +(row.today.clips + row.today.join).toFixed(2);
     row.grid.total = +(row.grid.clips + row.grid.join).toFixed(2);
+    row.grid.fast = +(row.grid.clips + row.grid.window).toFixed(2);
+    fs.rmSync(path.join(G, `p${k}-w.mov`), { force: true });
     console.log(JSON.stringify(row));
     rows.push(row);
     if (k > 1) for (const f of [path.join(T, `p${k - 1}.mov`), path.join(G, `p${k - 1}.mov`)]) fs.rmSync(f, { force: true });
@@ -139,7 +162,7 @@ async function main() {
   const want = +spans.reduce((t, x) => t + frames(x.s, x.e) / FPS, 0).toFixed(3);
   const check = {
     want,
-    today: { picture: lengthOf(path.join(T, `p${k}.mov`), 'v'), sound: lengthOf(path.join(T, `p${k}.mov`), 'a') },
+    today: GRID_ONLY ? null : { picture: lengthOf(path.join(T, `p${k}.mov`), 'v'), sound: lengthOf(path.join(T, `p${k}.mov`), 'a') },
     grid: { picture: lengthOf(path.join(G, `p${k}.mov`), 'v'), sound: lengthOf(path.join(G, `p${k}.mov`), 'a') },
   };
   const stat = (key, f) => {
@@ -149,10 +172,11 @@ async function main() {
   const summary = {
     chunk: C, cuts: rows.length,
     today: { total: stat('today', 'total'), clips: stat('today', 'clips'), join: stat('today', 'join'), encodedS: stat('today', 'encodedS') },
-    grid: { total: stat('grid', 'total'), clips: stat('grid', 'clips'), join: stat('grid', 'join'), encodedS: stat('grid', 'encodedS') },
+    grid: { fast: stat('grid', 'fast'), clips: stat('grid', 'clips'), window: stat('grid', 'window'), winPieces: stat('grid', 'winPieces'),
+      join: stat('grid', 'join'), total: stat('grid', 'total'), encodedS: stat('grid', 'encodedS') },
   };
   console.log(JSON.stringify({ check, summary }, null, 1));
-  fs.writeFileSync(path.join(__dirname, `results-cut-speed-${C}s.json`), JSON.stringify({ open, rows, check, summary }, null, 1));
+  fs.writeFileSync(path.join(__dirname, `results-cut-speed-${C}s${GRID_ONLY ? '-v2' : ''}.json`), JSON.stringify({ open, rows, check, summary }, null, 1));
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
