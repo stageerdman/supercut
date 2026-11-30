@@ -1,17 +1,26 @@
-//! The preview's plan, pure: which clips make it, how long each is to the frame, where each starts in the preview,
-//! and the ffmpeg arguments for a clip and for the join. Every clip has a whole number of frames at `FPS` and the
-//! sound of each kept span is cut to that same length, so picture and sound stay in step to the frame however many
-//! cuts there are.
+//! The preview's plan, pure: which pieces make it, how long each is to the frame, where each kept span starts in
+//! the preview, and the ffmpeg arguments for a piece and for the join. A kept span is cut on a fixed grid of the
+//! source (every GRID frames), so a cut changes at most the two pieces it lands in and every other piece is reused.
+//! Each piece holds a whole number of frames at `FPS` and exactly that much sound, so the join only copies, and
+//! picture and sound stay in step to the sample however many cuts there are.
+//! Why: updates/2026-11-30 CUT SPEED - OPEN/update v2.md.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 pub const FPS: u32 = 30;
+/// The source grid pieces are cut on: 4 s. Longer pieces cost more encoding per cut, shorter ones a longer join.
+pub const GRID: u64 = 4 * FPS as u64;
+/// The sound's rate, and so its samples per frame.
+const RATE: u64 = 48_000;
 /// The short side of the preview's frame (never upscaled): sharp enough to judge a cut, quick to render.
 const SHORT_SIDE: u32 = 720;
-/// Bumped when the clip settings change, so an old cached clip is never reused.
-const VERSION: u32 = 1;
+/// Bumped when the piece settings change, so an old cached piece is never reused.
+const VERSION: u32 = 2;
+/// The quick preview after a cut holds the pieces within this many seconds of it (its join takes ~0.1 s).
+pub const WINDOW: f64 = 60.0;
 
 /// One kept span of a part, in that part's own seconds.
 #[derive(Debug, Clone, PartialEq)]
@@ -52,21 +61,77 @@ pub fn frames(span: &Span) -> u32 {
     (((span.e - span.s) * FPS as f64).round() as u32).max(1)
 }
 
-pub fn seconds(span: &Span) -> f64 {
-    frames(span) as f64 / FPS as f64
+/// The source frame a span starts on.
+fn first_frame(span: &Span) -> u64 {
+    (span.s * FPS as f64).round() as u64
 }
 
-/// The spans laid end to end, each the length its clip really has.
+pub fn secs(frames: u64) -> f64 {
+    frames as f64 / FPS as f64
+}
+
+/// The spans laid end to end, each the length its pieces really have.
 pub fn placed(spans: &[Span]) -> Vec<Placed> {
-    let mut at = 0.0;
+    placed_in(spans, 0..u64::MAX)
+}
+
+/// The spans' parts that play within `window` (preview frames), placed from the window's start.
+pub fn placed_in(spans: &[Span], window: Range<u64>) -> Vec<Placed> {
+    let mut at = 0;
+    let mut out = Vec::new();
+    for x in spans {
+        let end = at + frames(x) as u64;
+        let (from, to) = (at.max(window.start), end.min(window.end));
+        if from < to {
+            let s = x.s + secs(from - at);
+            out.push(Placed { part: x.part, s, e: s + secs(to - from), at: secs(from - window.start) });
+        }
+        at = end;
+    }
+    out
+}
+
+/// A piece of a kept span: `frames` frames of `path` from source frame `start`, never across a GRID line.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Piece {
+    pub path: PathBuf,
+    pub start: u64,
+    pub frames: u32,
+}
+
+/// A span cut on the grid: a head up to the first grid line, whole grid pieces, a tail. They add up to `frames`.
+pub fn pieces(span: &Span) -> Vec<Piece> {
+    let (mut at, end) = (first_frame(span), first_frame(span) + frames(span) as u64);
+    let mut out = Vec::new();
+    while at < end {
+        let next = ((at / GRID + 1) * GRID).min(end);
+        out.push(Piece { path: span.path.clone(), start: at, frames: (next - at) as u32 });
+        at = next;
+    }
+    out
+}
+
+/// Every span's pieces in play order, each with the preview frame it starts on.
+pub fn laid(spans: &[Span]) -> Vec<(Piece, u64)> {
+    let mut at = 0;
     spans
         .iter()
-        .map(|x| {
-            let p = Placed { part: x.part, s: x.s, e: x.s + seconds(x), at };
-            at += seconds(x);
-            p
+        .flat_map(pieces)
+        .map(|p| {
+            let start = at;
+            at += p.frames as u64;
+            (p, start)
         })
         .collect()
+}
+
+/// The pieces (indexes into `laid`) that play within WINDOW seconds of `around` (preview seconds).
+pub fn window(laid: &[(Piece, u64)], around: f64) -> Range<usize> {
+    let (lo, hi) = (((around - WINDOW) * FPS as f64).max(0.0), (around + WINDOW) * FPS as f64);
+    let near = |(p, at): &(Piece, u64)| ((at + p.frames as u64) as f64) > lo && (*at as f64) < hi;
+    let first = laid.iter().position(near).unwrap_or(0);
+    let last = laid.iter().rposition(near).map_or(first, |k| k + 1);
+    first..last
 }
 
 fn hex(h: impl Hash) -> String {
@@ -102,36 +167,41 @@ impl Encoder {
     }
 }
 
-/// A clip's cache name: the same span at the same frame size by the same encoder is rendered once (the join
-/// copies the clips' picture, so one preview must never mix two encoders' streams).
-pub fn clip_name(span: &Span, size: (u32, u32), enc: Encoder) -> String {
-    let ms = (span.s * 1000.0).round() as i64;
-    format!("clip-{}.mp4", hex((VERSION, &span.path, ms, frames(span), size, enc)))
+/// A piece's cache name: the same piece at the same frame size by the same encoder is rendered once (the join
+/// copies the pieces, so one preview must never mix two encoders' streams).
+pub fn piece_name(piece: &Piece, size: (u32, u32), enc: Encoder) -> String {
+    format!("piece-{}.mov", hex((VERSION, &piece.path, piece.start, piece.frames, size, enc)))
 }
 
-/// The preview's name: the same edit (the same clips in the same order) is joined once.
-pub fn preview_name(spans: &[Span], size: (u32, u32), enc: Encoder) -> String {
-    let clips: Vec<String> = spans.iter().map(|x| clip_name(x, size, enc)).collect();
-    format!("preview-{}.mov", hex(clips))
+/// A preview's name: the same pieces in the same order are joined once.
+pub fn preview_name<'a>(pieces: impl Iterator<Item = &'a Piece>, size: (u32, u32), enc: Encoder) -> String {
+    let names: Vec<String> = pieces.map(|x| piece_name(x, size, enc)).collect();
+    format!("preview-{}.mov", hex(names))
 }
 
 pub const QUIET: [&str; 5] = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"];
 
-/// One kept span, picture only, exactly `frames` frames, boxed into the preview's frame.
-pub fn clip_args(span: &Span, size: (u32, u32), enc: Encoder, out: &Path) -> Vec<String> {
-    let (w, h) = size;
-    // tpad: a span that runs to the part's very end still gets its last frame (the source may stop a hair short).
+/// One piece, boxed into the preview's frame: exactly `frames` frames and exactly that much PCM sound (padded with
+/// silence where the source ends early). The picture ends with `trim`, not `-frames:v`: that one stopped the output
+/// with 512 sound samples still queued, 10.7 ms lost per piece.
+pub fn piece_args(piece: &Piece, size: (u32, u32), enc: Encoder, out: &Path) -> Vec<String> {
+    let (w, h, n) = (size.0, size.1, piece.frames);
+    // fps start_time=0: a piece that starts between two source frames has its first picture a hair after 0; without
+    // it the muxer filled frame 0 with a copy, one frame too many. tpad: a piece that runs to the part's very end
+    // still gets its last frame (the source may stop a hair short).
     let vf = format!(
-        "fps={FPS},scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=0.2"
+        "fps={FPS}:start_time=0,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=0.2,trim=end_frame={n}"
     );
+    let af = format!("aresample={RATE},aformat=channel_layouts=stereo,apad,atrim=end_sample={}", n as u64 * RATE / FPS as u64);
     let mut a: Vec<String> = QUIET.map(String::from).to_vec();
-    // Several clips render at once (preview/mod.rs): a couple of threads each shares the cores best.
+    // Several pieces render at once (preview/mod.rs): a couple of threads each shares the cores best.
     a.extend(["-threads".into(), "2".into()]);
     a.extend(enc.decode().iter().map(|x| x.to_string()));
-    a.extend(["-ss".into(), format!("{:.3}", span.s), "-i".into(), span.path.display().to_string(), "-an".into()]);
-    a.extend(["-vf".into(), vf, "-frames:v".into(), frames(span).to_string()]);
+    a.extend(["-ss".into(), format!("{:.6}", secs(piece.start)), "-i".into(), piece.path.display().to_string()]);
+    a.extend(["-vf".into(), vf]);
     a.extend(enc.encode().iter().map(|x| x.to_string()));
-    a.extend(["-f".into(), "mp4".into(), out.display().to_string()]);
+    a.extend(["-af".into(), af, "-c:a".into(), "pcm_s16le".into()]);
+    a.extend(["-f".into(), "mov".into(), out.display().to_string()]);
     a
 }
 
@@ -171,13 +241,7 @@ pub struct Cut<'a> {
     pub seconds: f64,
 }
 
-/// The sound of the preview: every kept span to its clip's exact length (see `cut_sound`).
-pub fn sound_graph(spans: &[Span]) -> String {
-    let cuts: Vec<Cut> = spans.iter().map(|x| Cut { path: &x.path, start: x.s, seconds: seconds(x) }).collect();
-    cut_sound(&cuts, 0.0)
-}
-
-/// The joined sound: every cut taken from its source (input 1 + its index among the cuts' sources, first use
+/// The joined sound (export's: see export/plan.rs): every cut taken from its source (input 1 + its index among the cuts' sources, first use
 /// first), padded with silence if the source ends early, faded in and out over `fade` s (0: not faded), then
 /// joined in order.
 pub fn cut_sound(cuts: &[Cut], fade: f64) -> String {
@@ -197,19 +261,14 @@ pub fn cut_sound(cuts: &[Cut], fade: f64) -> String {
     g + &format!("{all}concat=n={}:v=0:a=1[a]", cuts.len())
 }
 
-/// The join: the clips' picture copied as is, the sound from `graph_file` kept as PCM in a QuickTime file (WebKit
-/// plays it). No encoder runs: AAC cost the join ~1.1 of its 1.3 CPU-s on every edit, and the sound comes out of the
-/// same graph, so it is in step to the sample as before (updates/2026-11-29 ENERGY - OPEN/measure/join-sound.js).
+/// The join: the pieces in `list` copied as they are, picture and PCM sound, into a QuickTime file (WebKit plays
+/// it). Nothing is decoded or encoded, and no `+faststart` pass: the file is local, so its index may sit at the end.
 /// The price is size: ~11.5 MB per minute kept, at most KEEP previews on disk, cleared when the app starts.
-pub fn join_args(list: &Path, spans: &[Span], graph_file: &Path, out: &Path) -> Vec<String> {
+pub fn join_args(list: &Path, out: &Path) -> Vec<String> {
     let mut a: Vec<String> = QUIET.map(String::from).to_vec();
     a.extend(["-f", "concat", "-safe", "0", "-i"].map(String::from));
     a.push(list.display().to_string());
-    for src in sources(spans) {
-        a.extend(["-i".into(), src.display().to_string()]);
-    }
-    a.extend(["-filter_complex_script".into(), graph_file.display().to_string()]);
-    a.extend(["-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "pcm_s16le", "-movflags", "+faststart", "-f", "mov"].map(String::from));
+    a.extend(["-c", "copy", "-f", "mov"].map(String::from));
     a.push(out.display().to_string());
     a
 }
@@ -217,6 +276,7 @@ pub fn join_args(list: &Path, spans: &[Span], graph_file: &Path, out: &Path) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     fn span(part: u32, path: &str, s: f64, e: f64) -> Span {
         Span { part, path: PathBuf::from(path), s, e }
@@ -241,46 +301,76 @@ mod tests {
         assert_eq!(frame(641, 361), (642, 362));
     }
 
-    #[test]
-    fn a_clip_name_changes_with_the_span_the_frame_and_the_encoder_only() {
-        let a = span(1, "/a.mov", 1.0, 2.0);
-        let hw = Encoder::Hardware;
-        assert_eq!(clip_name(&a, (1280, 720), hw), clip_name(&span(9, "/a.mov", 1.0, 2.0), (1280, 720), hw), "the part id is not in it");
-        assert_ne!(clip_name(&a, (1280, 720), hw), clip_name(&span(1, "/a.mov", 1.0, 2.1), (1280, 720), hw));
-        assert_ne!(clip_name(&a, (1280, 720), hw), clip_name(&a, (640, 360), hw));
-        assert_ne!(clip_name(&a, (1280, 720), hw), clip_name(&a, (1280, 720), Encoder::Software));
-        assert_ne!(preview_name(&[a.clone()], (640, 360), hw), preview_name(&[a.clone(), a], (640, 360), hw));
+    fn starts_and_lengths(span: &Span) -> Vec<(u64, u32)> {
+        pieces(span).iter().map(|p| (p.start, p.frames)).collect()
     }
 
     #[test]
-    fn hardware_clips_decode_and_encode_on_videotoolbox_software_clips_on_the_cpu() {
-        let a = span(1, "/a.mov", 1.0, 2.0);
-        let hw = clip_args(&a, (1280, 720), Encoder::Hardware, Path::new("/c/x.mp4")).join(" ");
-        assert!(hw.contains("-threads 2 -hwaccel videotoolbox -ss 1.000 -i /a.mov -an"), "decode on the media engine: {hw}");
-        assert!(hw.ends_with("-frames:v 30 -c:v h264_videotoolbox -b:v 3M -g 30 -f mp4 /c/x.mp4"), "{hw}");
-        let sw = clip_args(&a, (1280, 720), Encoder::Software, Path::new("/c/x.mp4")).join(" ");
-        assert!(!sw.contains("videotoolbox"), "{sw}");
-        assert!(sw.ends_with("-frames:v 30 -c:v libx264 -preset veryfast -crf 26 -g 30 -f mp4 /c/x.mp4"), "{sw}");
+    fn a_span_is_cut_on_the_grid_into_whole_frames_that_add_up_to_it() {
+        assert_eq!(starts_and_lengths(&span(1, "/a.mov", 1.0, 9.5)), [(30, 90), (120, 120), (240, 45)]);
+        assert_eq!(starts_and_lengths(&span(1, "/a.mov", 4.0, 8.0)), [(120, 120)], "on the grid: one whole piece");
+        assert_eq!(starts_and_lengths(&span(1, "/a.mov", 5.0, 5.01)), [(150, 1)], "a hair of a span is still one frame");
+        let odd = span(1, "/a.mov", 3.217, 61.003);
+        assert_eq!(pieces(&odd).iter().map(|p| p.frames).sum::<u32>(), frames(&odd));
+        assert!(pieces(&odd).iter().all(|p| p.start / GRID == (p.start + p.frames as u64 - 1) / GRID), "never across a grid line");
+    }
+
+    fn names(spans: &[Span]) -> HashSet<String> {
+        spans.iter().flat_map(pieces).map(|p| piece_name(&p, (1280, 720), Encoder::Hardware)).collect()
+    }
+
+    #[test]
+    fn a_cut_changes_at_most_the_two_pieces_it_lands_in() {
+        let before = names(&[span(1, "/a.mov", 0.0, 60.0)]);
+        let after = names(&[span(1, "/a.mov", 0.0, 21.0), span(1, "/a.mov", 22.5, 60.0)]);
+        assert_eq!(after.difference(&before).count(), 2, "the head and tail around the cut");
+        assert_eq!(before.difference(&after).count(), 1, "the one piece the cut landed in");
+    }
+
+    #[test]
+    fn a_piece_name_changes_with_the_piece_the_frame_and_the_encoder_only() {
+        let a = &pieces(&span(1, "/a.mov", 4.0, 8.0))[0];
+        let hw = Encoder::Hardware;
+        assert_eq!(pieces(&span(9, "/a.mov", 0.0, 12.0))[1], *a, "a whole grid piece doesn't depend on the span around it");
+        assert_ne!(piece_name(a, (1280, 720), hw), piece_name(&pieces(&span(1, "/a.mov", 4.0, 7.9))[0], (1280, 720), hw));
+        assert_ne!(piece_name(a, (1280, 720), hw), piece_name(a, (640, 360), hw));
+        assert_ne!(piece_name(a, (1280, 720), hw), piece_name(a, (1280, 720), Encoder::Software));
+        assert_ne!(preview_name([a].into_iter(), (640, 360), hw), preview_name([a, a].into_iter(), (640, 360), hw));
+    }
+
+    #[test]
+    fn a_piece_holds_exactly_its_frames_of_picture_and_sound() {
+        let p = &pieces(&span(1, "/a.mov", 1.0, 2.0))[0];
+        let hw = piece_args(p, (1280, 720), Encoder::Hardware, Path::new("/c/x.mov")).join(" ");
+        assert!(hw.contains("-threads 2 -hwaccel videotoolbox -ss 1.000000 -i /a.mov -vf"), "decode on the media engine: {hw}");
+        assert!(hw.contains(",trim=end_frame=30 -c:v h264_videotoolbox -b:v 3M -g 30 "), "{hw}");
+        assert!(hw.ends_with("-af aresample=48000,aformat=channel_layouts=stereo,apad,atrim=end_sample=48000 -c:a pcm_s16le -f mov /c/x.mov"), "{hw}");
+        assert!(!hw.contains("-frames:v"), "it drops the last 512 samples of sound: {hw}");
+        let sw = piece_args(p, (1280, 720), Encoder::Software, Path::new("/c/x.mov")).join(" ");
+        assert!(!sw.contains("videotoolbox") && sw.contains("-c:v libx264 -preset veryfast -crf 26 -g 30 "), "{sw}");
         assert!(probe_args(Encoder::Hardware).join(" ").contains("-c:v h264_videotoolbox"));
     }
 
     #[test]
-    fn the_sound_cuts_each_span_to_its_clip_length_from_its_own_source() {
-        let g = sound_graph(&[span(1, "/a.mov", 0.0, 1.0), span(2, "/b.mov", 0.5, 1.0), span(1, "/a.mov", 2.0, 2.01)]);
-        assert!(g.contains("[1:a]aresample=48000,aformat=channel_layouts=stereo,asplit=2[u0][u2];"), "{g}");
-        assert!(g.contains("[2:a]aresample=48000,aformat=channel_layouts=stereo,asplit=1[u1];"), "{g}");
-        assert!(g.contains("[u2]atrim=start=2.000000:duration=0.033333,asetpts=PTS-STARTPTS,apad=whole_dur=0.033333[a2]"), "{g}");
-        assert!(g.ends_with("[a0][a1][a2]concat=n=3:v=0:a=1[a]"), "{g}");
+    fn the_join_only_copies() {
+        let s = join_args(Path::new("/c/l.txt"), Path::new("/c/p.mov")).join(" ");
+        assert_eq!(s, "-hide_banner -loglevel error -nostdin -y -f concat -safe 0 -i /c/l.txt -c copy -f mov /c/p.mov");
+        assert_eq!(concat_list(&[PathBuf::from("/c/it's.mp4")]), "file '/c/it'\\''s.mp4'\n");
     }
 
     #[test]
-    fn the_join_copies_the_picture_and_lists_each_source_once() {
-        let spans = [span(1, "/a.mov", 0.0, 1.0), span(1, "/a.mov", 2.0, 3.0)];
-        let s = join_args(Path::new("/c/l.txt"), &spans, Path::new("/c/g.txt"), Path::new("/c/p.mp4")).join(" ");
-        assert!(s.contains("-f concat -safe 0 -i /c/l.txt -i /a.mov -filter_complex_script /c/g.txt"), "{s}");
-        assert!(s.contains("-c:v copy -c:a pcm_s16le"), "the sound is not encoded: {s}");
-        assert!(s.ends_with("-f mov /c/p.mp4") && !s.contains("aac"), "{s}");
-        assert!(preview_name(&spans, (640, 360), Encoder::Hardware).ends_with(".mov"));
-        assert_eq!(concat_list(&[PathBuf::from("/c/it's.mp4")]), "file '/c/it'\\''s.mp4'\n");
+    fn the_window_holds_the_pieces_near_the_cut_and_its_map_starts_at_them() {
+        // 3 min kept: 0-100 s and 110-190 s of the source.
+        let spans = [span(1, "/a.mov", 0.0, 100.0), span(1, "/a.mov", 110.0, 190.0)];
+        let l = laid(&spans);
+        let w = window(&l, 100.0);
+        let (from, to) = (l[w.start].1, l[w.end - 1].1 + l[w.end - 1].0.frames as u64);
+        // The second span starts mid-grid (source 110 s), so its pieces sit 2 s off the first span's: the last one
+        // that starts before 160 s ends at 162 s.
+        assert_eq!((from, to), (40 * 30, 162 * 30), "whole pieces playing within 40-160 s");
+        let map = placed_in(&spans, from..to);
+        assert_eq!(map, [Placed { part: 1, s: 40.0, e: 100.0, at: 0.0 }, Placed { part: 1, s: 110.0, e: 172.0, at: 60.0 }]);
+        assert_eq!(window(&l, 0.0).start, 0);
+        assert_eq!(window(&l, 999.0), 0..0, "nothing near: the caller makes the whole preview");
     }
 }

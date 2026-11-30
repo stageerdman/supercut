@@ -59,9 +59,13 @@ export function createPlayer(first, on) {
     prev.after(pv);
     pv.addEventListener('play', () => { paintPlay(true); startGlide(); });
     pv.addEventListener('timeupdate', previewTimeUpdate);
-    const stopped = () => { if (preview.shown) leave(false); else if (video.paused) paintPlay(false); };
+    // At its end 'pause' comes first, then 'ended'. The end of a window preview is not the end of the edit.
+    const stopped = () => {
+      if (preview.shown) pv.ended && preview.shown.whole === false ? pastWindow() : leave(false);
+      else if (video.paused) paintPlay(false);
+    };
     pv.addEventListener('pause', stopped);
-    pv.addEventListener('ended', stopped); // the end of the edit
+    pv.addEventListener('ended', () => { if (pv.ended) stopped(); }); // not once it plays on (pastWindow)
     return createPreviewPlay(pv, { convertFileSrc, onFail: () => leave(true) });
   }
 
@@ -318,7 +322,8 @@ export function createPlayer(first, on) {
 
   function previewTimeUpdate() {
     if (!preview.shown) return;
-    if (on.preview() !== preview.shown) return leave(true); // you edited: the source plays on until the new one is made
+    // You edited: the source plays on until the new one is made. The same edit made whole plays on in this one.
+    if (on.preview()?.key !== preview.shown.key) return leave(true);
     on.onTime(shownAt.i, shownAt.t); // the glide's (forward-only) spot, not the coarser raw one
   }
 
@@ -350,6 +355,16 @@ export function createPlayer(first, on) {
     shownAt = { i: dest.i, t: dest.t };
     preview.start(p, T, video);
     return true;
+  }
+
+  /** A window preview (only the stretch near the last cut) played to its end: on in the whole preview if it is ready
+   * now, else in the source. */
+  function pastWindow() {
+    const p = on.preview?.(), at = preview.where();
+    const i = on.parts().findIndex((q) => q.id === at.part);
+    const dest = p?.whole && i >= 0 ? startAt(i, at.t) : null;
+    if (dest && viaPreview(dest)) return;
+    leave(true);
   }
 
   /** Back from the preview to the source at the same spot; `play` keeps playing there. */

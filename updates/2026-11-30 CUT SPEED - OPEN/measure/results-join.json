@@ -1,0 +1,28 @@
+{
+ "todayFull": 1.394,
+ "todayFullMB": 480.8,
+ "todayNoFaststart": 1.102,
+ "todayPictureOnly": 0.281,
+ "todaySoundOnly": 0.968,
+ "todaySoundOnlyAac": 8.345,
+ "gridFiles": 232,
+ "gridToNull": 0.844,
+ "gridToFile": 0.929,
+ "gridFullMB": 484.3,
+ "gridPictureOnly": 0.909,
+ "windowPieces": 32,
+ "windowSeconds": 124.37,
+ "windowJoin": 0.133,
+ "window20Pieces": 11,
+ "window20Join": 0.053,
+ "onePiece": {
+  "file": "piece-448000-120.mov",
+  "want": 4,
+  "picture": 3.96,
+  "sound": 3.96
+ },
+ "gridFullLengths": {
+  "picture": 845.56,
+  "sound": 844.19
+ }
+}
