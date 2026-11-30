@@ -1,17 +1,21 @@
 //! Words → lines: the unit a take is made of. A line ends at a sentence mark or where the
 //! speaker paused, so a false start ("So today I want to, um…" + pause) is a line of its own.
 
+use crate::speech::Span;
 use crate::words::Word;
 use serde::{Deserialize, Serialize};
 
 /// A pause this long ends a line even without punctuation.
 const PAUSE_S: f64 = 1.0;
 
-/// One part's transcript, as the UI sends it.
+/// One part's transcript, as the UI sends it. `speech`: where someone talks, from the audio (older
+/// transcripts have none).
 #[derive(Deserialize, Debug, Clone)]
 pub struct PartWords {
     pub id: u32,
     pub words: Vec<Word>,
+    #[serde(default)]
+    pub speech: Vec<Span>,
 }
 
 /// Words `from..to` of part `part`. Ids run 1, 2, … across all parts in play order.
@@ -67,7 +71,7 @@ pub mod sample {
             words.push(Word { w: w.into(), s: t, e: t + 0.4 });
             t += 0.5;
         }
-        PartWords { id, words }
+        PartWords { id, words, speech: vec![] }
     }
 }
 

@@ -13,10 +13,12 @@ const WINDOW: usize = 6;
 
 /// Lower-case words without punctuation: "Today," and "today" are the same word.
 pub fn tokens(text: &str) -> Vec<String> {
-    text.split_whitespace()
-        .map(|w| w.chars().filter(|c| c.is_alphanumeric() || *c == '\'').collect::<String>().to_lowercase())
-        .filter(|w| !w.is_empty())
-        .collect()
+    text.split_whitespace().map(token).filter(|w| !w.is_empty()).collect()
+}
+
+/// One word, compared the same way: "Um," → "um". Empty for a word that is only punctuation.
+pub fn token(word: &str) -> String {
+    word.chars().filter(|c| c.is_alphanumeric() || *c == '\'').collect::<String>().to_lowercase()
 }
 
 /// Length of the longest common subsequence of words.

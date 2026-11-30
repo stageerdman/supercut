@@ -4,6 +4,7 @@
 //! and `record` keeps what Claude read and answered: the run's trace.
 
 pub mod decide;
+pub mod facts;
 pub mod lines;
 #[cfg(test)]
 mod live_tests;

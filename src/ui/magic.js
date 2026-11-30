@@ -86,7 +86,7 @@ export function createMagic(deps) {
     set({ kind: 'running', stage: 'Reading your transcript' });
     try {
       const result = await deps.runner.run({
-        parts: parts.map((p) => ({ id: p.id, name: p.name, seconds: p.transcript.seconds, words: p.transcript.words })),
+        parts: parts.map((p) => ({ id: p.id, name: p.name, seconds: p.transcript.seconds, words: p.transcript.words, speech: p.transcript.speech ?? [] })),
         onStage: (stage) => state.kind === 'running' && set({ kind: 'running', stage }),
       });
       if (state.kind !== 'running') return; // cancelled meanwhile: drop the result
