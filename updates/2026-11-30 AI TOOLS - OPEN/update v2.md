@@ -64,7 +64,7 @@ update site, check Start opens the new build.
 - [x] Phase 2 — `keep` goes
 - [x] Phase 3 — Pauses are the app's job
 - [x] Phase 4 — Kinds from the app
-- [ ] Phase 5 — Descriptions
+- [x] Phase 5 — Descriptions (in RULES; schema descriptions measured worse, see note)
 - [ ] Phase 6 — `cut_fillers`
 - [ ] Phase 7 — Dry run
 - [ ] Phase 8 — Release
@@ -77,6 +77,7 @@ update site, check Start opens the new build.
 | phase 2 | 0.990 / 0.998 | 0 / 0 | 4/7 · 6/7 | ~22k | $0.12 |
 | phase 3 | 0.988 / 0.998 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.11 |
 | phase 4 | 0.998 / 0.998 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.11 |
+| phase 5 | 0.998 / 0.998 | 0 / 0 | 6/7 · 6/7 | ~20k | $0.09 |
 
 Phase 2 note: the first drop-only run scored 0.984. Claude missed the middle restart in case 02 ("you take
 the flour and"). Cause: the repeat tag only looked at phrases of up to 4 words, so this 5-word restart got no
@@ -93,3 +94,13 @@ second scored 0.998 with nothing missed.
 Phase 4 note: a dropped line is a retake when another take of it stays (`decide::line_cuts`), and a word cut
 is a filler when every word in it has a filler tag (`ops::word_cuts`). Otherwise Claude's kind stands. The UI
 treats kinds as plain labels, so older projects carrying `false_start` or `fumble` still review fine.
+
+Phase 5 note — **changed from the plan, by measurement.** Field descriptions in the JSON schema made Claude
+worse in every run we tried (0.990, 0.974, 0.990, 0.982): case 06 sent its fillers to `check` notes instead of
+cutting them, and case 02 kept a fumble. The same rules without schema descriptions scored 0.998 twice. So the
+schema stays bare, and RULES stays the one place that says when and how to use each field; a test guards that
+RULES names every field and the schema has no descriptions. Rewriting the cut_words and repeat sentences
+(the stutter-vs-emphasis line) also hurt: Claude read restarts like "it's really, it's really" as emphasis and
+kept them (case 02 fell to 0.79–0.85). What shipped: `[false start]` is folded into the group list ("2, 3 (2
+broken off)") and the tag stays only for a false start outside any group; check says "don't flag emphasis you
+kept"; the pause tag says what it is for ("often the speaker lost the thread, look at what follows").

@@ -125,11 +125,19 @@ mod tests {
 
     #[test]
     fn the_rules_say_when_to_ask_for_a_check_and_how_rarely() {
-        for rule in ["Never use check to explain a cut", "don't flag emphasis you kept", "Zero is the normal answer", "one per 3 minutes", "never more than 5"] {
+        for rule in ["Never use check to explain a cut", "don't flag emphasis you kept", "Zero is the normal answer", "one per 3 minutes", "never more than 5", "under 70 characters"] {
             assert!(RULES.contains(rule), "missing: {rule}");
         }
-        let why = &crate::claude::picks::schema()["properties"]["check"]["items"]["properties"]["why"]["description"];
-        assert!(why.as_str().unwrap().contains("under 70 characters"), "the schema says how long a why is");
+    }
+
+    /// The schema carries no descriptions: in the eval they competed with these rules (fillers became notes,
+    /// a fumble stayed). The rules are the one place that says when and how to use each field.
+    #[test]
+    fn the_rules_describe_every_answer_field() {
+        for field in ["drop", "reason", "kind", "check", "why", "color", "cut_words", "from and to", "text"] {
+            assert!(RULES.contains(field), "missing: {field}");
+        }
+        assert!(!crate::claude::picks::schema().to_string().contains("description"));
     }
 
     #[test]
