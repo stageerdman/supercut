@@ -14,6 +14,8 @@ mod live_tests;
 pub mod notes;
 mod ops;
 mod prompt;
+#[cfg(test)]
+mod real_videos;
 pub mod record;
 mod similar;
 pub mod tighten;

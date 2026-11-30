@@ -12,5 +12,7 @@ src/app.css
 /dist/
 src-tauri/binaries/
 src-tauri/gen/
+# Clips, transcripts and cuts of the user's private recordings (npm run real-videos).
+updates/**/real-out/
 # Energy measurement test media (large, generated).
 updates/**/measure/media/
