@@ -8,17 +8,17 @@ List the lines to drop; every line you don't list stays. Give every drop a short
 Drop: earlier takes of a line that was said again (keep the last take), false starts, and obvious fumbles \
 (a line abandoned midway, a stumble that is said again right after). \
 Keep everything else, even casual speech: never drop something that isn't said again. \
-Lines that look like takes of one line are listed after the transcript. They are hints: \
+Lines that look like takes of one line are listed after the transcript (\"2 broken off\": take 2 was abandoned midway). They are hints: \
 lines that only sound alike but say different things both stay. Answer with line numbers only.\n\n\
 You may also list a few lines under check, where the user should listen or decide: \
 two takes nearly as good as each other, a line you almost cut or almost kept (an aside, a tangent), \
-or speech you couldn't make out. Never use check to explain a cut. \
+or speech you couldn't make out. Never use check to explain a cut, and don't flag emphasis you kept. \
 Zero is the normal answer: at most one per 3 minutes of speech and never more than 5. \
 Each why is one plain line under 70 characters that says what to do, like \"Two good takes. I kept the second. Listen to both?\" \
 Leave color out unless the user's rules ask for a note colour (yellow, red, blue, violet or teal).\n\n\
 The app measured some facts and shows them as tags after a line: [filler 2,5] (words 2 and 5 are fillers), \
 [repeat 1-2=3-4] (words 1–2 said again as 3–4), [false start] (likely abandoned, said again next), \
-[pause 1.8 s after word 3] (a long silence mid-sentence, measured on the audio: maybe a stumble). Tags are hints; you judge. \
+[pause 1.8 s after word 3] (a long silence mid-sentence: often the speaker lost the thread, look at what follows). Tags are hints; you judge. \
 Give every drop a kind: stumble (a false start, fumble or stutter), filler or other; the app marks retakes itself. \
 In lines you keep, you may cut words with cut_words: line, from and to (word positions as counted in that line, from 1), \
 text (exactly those words), kind and reason. Use it for fillers and stutters that add nothing; \
@@ -36,12 +36,21 @@ pub fn system(custom: &[String]) -> String {
 
 /// "1: text" per line with the facts found as tags after it, then the groups found by `similar::groups`.
 pub fn transcript(lines: &[Line], groups: &[Vec<u32>], facts: &Facts) -> String {
-    let mut out: String = lines.iter().map(|l| format!("{}: {}{}\n", l.id, l.text, tags(l.id, facts))).collect();
+    let grouped = |id| groups.iter().any(|g| g.contains(&id));
+    let mut out: String = lines.iter().map(|l| format!("{}: {}{}\n", l.id, l.text, tags(l.id, facts, grouped(l.id)))).collect();
     if !groups.is_empty() {
-        let list = |g: &Vec<u32>| g.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+        let list = |g: &Vec<u32>| group(g, facts);
         out += &format!("\nLook like takes of one line: {}\n", groups.iter().map(list).collect::<Vec<_>>().join(" · "));
     }
     out
+}
+
+/// "2, 3, 4 (2 broken off)": the takes, and which were false starts (one fact, shown once).
+fn group(takes: &[u32], facts: &Facts) -> String {
+    let list = |ids: Vec<u32>| ids.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+    let broken: Vec<u32> = takes.iter().copied().filter(|&id| facts.of_line(id).is_some_and(|f| f.false_start)).collect();
+    let takes = list(takes.to_vec());
+    if broken.is_empty() { takes } else { format!("{takes} ({} broken off)", list(broken)) }
 }
 
 /// Silences inside a sentence this long may be a stumble: Claude sees them. Shorter ones, and those between
@@ -49,14 +58,15 @@ pub fn transcript(lines: &[Line], groups: &[Vec<u32>], facts: &Facts) -> String 
 const STUMBLE_PAUSE_S: f64 = 1.5;
 
 /// " [filler 2,5] [repeat 1-2=3-4] [false start] [pause 1.8 s after word 3]", only what was found.
-fn tags(line: u32, facts: &Facts) -> String {
+/// A false start in a take group is told in the group list instead.
+fn tags(line: u32, facts: &Facts, grouped: bool) -> String {
     let mut tags = Vec::new();
     if let Some(f) = facts.of_line(line) {
         if !f.fillers.is_empty() {
             tags.push(format!("filler {}", f.fillers.iter().map(usize::to_string).collect::<Vec<_>>().join(",")));
         }
         tags.extend(f.repeats.iter().map(|r| format!("repeat {}={}", span(r.first), span(r.again))));
-        if f.false_start {
+        if f.false_start && !grouped {
             tags.push("false start".into());
         }
     }
@@ -99,17 +109,27 @@ mod tests {
     }
 
     #[test]
+    fn a_false_start_in_a_group_is_told_once_in_the_group_list() {
+        let lines = split(&[part(1, "Hi. So we. So we go. Bye.")]);
+        let facts = Facts { lines: vec![LineFacts { line: 2, false_start: true, ..Default::default() }], ..Default::default() };
+        let want = "1: Hi.\n2: So we.\n3: So we go.\n4: Bye.\n\nLook like takes of one line: 2, 3 (2 broken off)\n";
+        assert_eq!(transcript(&lines, &[vec![2, 3]], &facts), want);
+    }
+
+    #[test]
     fn the_rules_explain_the_operations() {
-        for rule in ["cut_words", "The app shortens long pauses itself", "emphasis", "Give every drop a kind"] {
+        for rule in ["cut_words", "shortens long pauses itself", "never cut a pause", "emphasis", "broken off", "don't flag emphasis you kept"] {
             assert!(RULES.contains(rule), "missing: {rule}");
         }
     }
 
     #[test]
     fn the_rules_say_when_to_ask_for_a_check_and_how_rarely() {
-        for rule in ["Never use check to explain a cut", "Zero is the normal answer", "one per 3 minutes", "never more than 5", "under 70 characters"] {
+        for rule in ["Never use check to explain a cut", "don't flag emphasis you kept", "Zero is the normal answer", "one per 3 minutes", "never more than 5"] {
             assert!(RULES.contains(rule), "missing: {rule}");
         }
+        let why = &crate::claude::picks::schema()["properties"]["check"]["items"]["properties"]["why"]["description"];
+        assert!(why.as_str().unwrap().contains("under 70 characters"), "the schema says how long a why is");
     }
 
     #[test]

@@ -75,28 +75,52 @@ pub struct Check {
 /// The note colours, as the app names them (src/ui/notes.js `NOTE_COLORS`).
 pub const NOTE_COLORS: [&str; 5] = ["yellow", "red", "blue", "violet", "teal"];
 
+/// The answer's shape. Each field says when and how to use it: this is the tool description Claude reads.
 pub fn schema() -> Value {
+    let kind = json!({"type": "string", "enum": KINDS, "description": "stumble (a false start, fumble or stutter), filler or other."});
+    let reason = json!({"type": "string", "description": "At most 6 words the user reads on the cut. No line numbers."});
+    let line = |what: &str| json!({"type": "integer", "description": what});
     json!({
         "type": "object",
         "properties": {
-            "drop": {"type": "array", "items": {
-                "type": "object",
-                "properties": {"id": {"type": "integer"}, "reason": {"type": "string"}, "kind": {"type": "string", "enum": KINDS}},
-                "required": ["id", "reason", "kind"]
-            }},
-            "check": {"type": "array", "items": {
-                "type": "object",
-                "properties": {"line": {"type": "integer"}, "why": {"type": "string"}, "color": {"type": "string", "enum": NOTE_COLORS}},
-                "required": ["line", "why"]
-            }},
-            "cut_words": {"type": "array", "items": {
-                "type": "object",
-                "properties": {
-                    "line": {"type": "integer"}, "from": {"type": "integer"}, "to": {"type": "integer"},
-                    "text": {"type": "string"}, "kind": {"type": "string", "enum": KINDS}, "reason": {"type": "string"}
-                },
-                "required": ["line", "from", "to", "text", "kind", "reason"]
-            }}
+            "drop": {
+                "type": "array",
+                "description": "Lines to cut whole, as the rules say. Every line not listed stays.",
+                "items": {
+                    "type": "object",
+                    "properties": {"id": line("The line's number."), "reason": reason, "kind": kind},
+                    "required": ["id", "reason", "kind"]
+                }
+            },
+            "check": {
+                "type": "array",
+                "description": "Lines the user should listen to or decide on. Zero is normal; never more than 5.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "line": line("The line's number."),
+                        "why": {"type": "string", "description": "One plain line under 70 characters that says what to do."},
+                        "color": {"type": "string", "enum": NOTE_COLORS, "description": "Only when the user's rules ask for a note colour."}
+                    },
+                    "required": ["line", "why"]
+                }
+            },
+            "cut_words": {
+                "type": "array",
+                "description": "Words to cut from a line that stays: stutters and fillers that add nothing. Never emphasis.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "line": line("The line's number."),
+                        "from": line("First word to cut: its position in that line, from 1."),
+                        "to": line("Last word to cut (inclusive)."),
+                        "text": {"type": "string", "description": "Exactly those words, as written; the app checks them."},
+                        "kind": kind,
+                        "reason": reason
+                    },
+                    "required": ["line", "from", "to", "text", "kind", "reason"]
+                }
+            }
         },
         "required": ["drop"]
     })
@@ -194,6 +218,23 @@ mod tests {
     #[test]
     fn an_older_answer_with_a_keep_list_still_reads() {
         assert!(parse(json!({"keep": [1], "drop": []}), &[1, 1]).unwrap().drop.is_empty());
+    }
+
+    /// Every field Claude can fill in, and every list, says when and how to use it.
+    #[test]
+    fn every_schema_field_has_a_description() {
+        fn walk(path: &str, v: &Value, missing: &mut Vec<String>) {
+            for (name, field) in v["properties"].as_object().into_iter().flatten() {
+                let at = format!("{path}.{name}");
+                if field["description"].as_str().is_none_or(str::is_empty) {
+                    missing.push(at.clone());
+                }
+                walk(&at, &field["items"], missing);
+            }
+        }
+        let mut missing = Vec::new();
+        walk("", &schema(), &mut missing);
+        assert!(missing.is_empty(), "no description: {missing:?}");
     }
 
     #[test]
