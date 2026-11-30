@@ -69,6 +69,17 @@ chat requests, a sandboxed expression tool if users hit a limit.
 - [ ] Phase 4 — Sections
 - [ ] Phase 5 — Later
 
+## Token audit (2026-11-30, Elon Engineer)
+Spike: `token-spike/measure.mjs <variant>`, results in `token-spike/results.json` (16-line sample, Sonnet 5).
+- Today each call sends **8,907 tokens** of context per model turn (2 turns: StructuredOutput call + finish). Only
+  ~2.2k of it is ours (RULES + schema + transcript). Built-in tools and MCP are already off (`--tools ""`,
+  `--strict-mcp-config`). The rest is Claude Code's default system prompt (~4.6k) and the user's own
+  plugins/skills/slash commands/settings (~2.0k: 3 plugins, 51 skills, 87 slash commands were listed).
+- **Fix:** in `claude/ask.rs` use `--system-prompt` instead of `--append-system-prompt`, and add
+  `--setting-sources ""` and `--disable-slash-commands` → **2,273 tokens** (−74 %), cost −55–60 %, about 2× faster,
+  same keep/drop set in two runs each. Not `--bare` (it drops subscription login).
+- The "~20k" the user sees is `Usage::tokens()` summing input + output + cache read + cache write over both turns.
+
 ## Next
-Phase 4 (sections). The UI can show `dry_run` (totals per kind, warnings) on the done line and let Review take or
+Build the token fix above (Uncle Bob). Then Phase 4 (sections). The UI can show `dry_run` (totals per kind, warnings) on the done line and let Review take or
 leave a whole kind; both read data that now arrives.

@@ -629,5 +629,327 @@
     "keep_s": 0.3
    }
   }
+ },
+ {
+  "at": "2026-11-30T05:24:53.262Z",
+  "name": "today",
+  "code": 0,
+  "seconds": 40.158,
+  "stderr": "",
+  "model": "claude-sonnet-5",
+  "tools": [
+   "StructuredOutput"
+  ],
+  "mcp": [],
+  "plugins": [
+   {
+    "name": "vercel",
+    "path": "/Users/stage/.claude/plugins/cache/claude-plugins-official/vercel/0.44.0",
+    "source": "vercel@claude-plugins-official"
+   },
+   {
+    "name": "swift-lsp",
+    "path": "/Users/stage/.claude/plugins/cache/claude-plugins-official/swift-lsp/1.0.0",
+    "source": "swift-lsp@claude-plugins-official"
+   },
+   {
+    "name": "slack",
+    "path": "/Users/stage/.claude/plugins/cache/claude-plugins-official/slack/1.1.0",
+    "source": "slack@claude-plugins-official"
+   }
+  ],
+  "slash": 87,
+  "skills": 51,
+  "agents": [
+   "claude",
+   "Explore",
+   "general-purpose",
+   "Plan",
+   "statusline-setup",
+   "vercel:ai-architect",
+   "vercel:deployment-expert",
+   "vercel:performance-optimizer"
+  ],
+  "outputStyle": "default",
+  "turns": 2,
+  "isError": false,
+  "subtype": "success",
+  "input": 2,
+  "cacheRead": 8905,
+  "cacheWrite": 0,
+  "output": 3681,
+  "context": 8907,
+  "cost": 0.0578925,
+  "modelUsage": {
+   "claude-sonnet-5": {
+    "inputTokens": 2,
+    "outputTokens": 3681,
+    "cacheReadInputTokens": 8905,
+    "cacheCreationInputTokens": 0,
+    "webSearchRequests": 0,
+    "costUSD": 0.0578925,
+    "contextWindow": 1000000,
+    "maxOutputTokens": 64000
+   }
+  },
+  "perCall": [
+   {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 8905,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 4,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   },
+   {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 8905,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 4,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  ],
+  "answer": {
+   "check": [
+    {
+     "line": 11,
+     "why": "Doubled \"really\" - emphasis or stutter? Listen.",
+     "color": "yellow"
+    }
+   ],
+   "cut_words": [
+    {
+     "line": 4,
+     "from": 2,
+     "to": 2,
+     "text": "um",
+     "kind": "filler",
+     "reason": "filler word"
+    },
+    {
+     "line": 5,
+     "from": 1,
+     "to": 2,
+     "text": "It, uh,",
+     "kind": "filler",
+     "reason": "stammered restart, filler"
+    },
+    {
+     "line": 12,
+     "from": 3,
+     "to": 3,
+     "text": "like,",
+     "kind": "filler",
+     "reason": "filler word"
+    },
+    {
+     "line": 14,
+     "from": 1,
+     "to": 1,
+     "text": "Hmm,",
+     "kind": "filler",
+     "reason": "filler word"
+    }
+   ],
+   "drop": [
+    {
+     "id": 2,
+     "reason": "False start, redone right after.",
+     "kind": "false_start"
+    },
+    {
+     "id": 6,
+     "reason": "Abandoned sentence, redone next.",
+     "kind": "false_start"
+    },
+    {
+     "id": 9,
+     "reason": "Cut off early, full version follows.",
+     "kind": "false_start"
+    }
+   ],
+   "keep": [
+    1,
+    3,
+    4,
+    5,
+    7,
+    8,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+   ],
+   "shorten_pauses": {
+    "min_s": 1.2,
+    "keep_s": 0.3
+   }
+  }
+ },
+ {
+  "at": "2026-11-30T05:25:13.382Z",
+  "name": "lean",
+  "code": 0,
+  "seconds": 19.79,
+  "stderr": "",
+  "model": "claude-sonnet-5",
+  "tools": [
+   "StructuredOutput"
+  ],
+  "mcp": [],
+  "plugins": [],
+  "slash": 0,
+  "skills": 0,
+  "agents": [
+   "claude",
+   "Explore",
+   "general-purpose",
+   "Plan",
+   "statusline-setup"
+  ],
+  "outputStyle": "default",
+  "turns": 2,
+  "isError": false,
+  "subtype": "success",
+  "input": 1,
+  "cacheRead": 2272,
+  "cacheWrite": 0,
+  "output": 1741,
+  "context": 2273,
+  "cost": 0.0277736,
+  "modelUsage": {
+   "claude-haiku-4-5-20251001": {
+    "inputTokens": 899,
+    "outputTokens": 15,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "webSearchRequests": 0,
+    "costUSD": 0.0009739999999999999,
+    "contextWindow": 200000,
+    "maxOutputTokens": 32000
+   },
+   "claude-sonnet-5": {
+    "inputTokens": 1,
+    "outputTokens": 1741,
+    "cacheReadInputTokens": 2272,
+    "cacheCreationInputTokens": 0,
+    "webSearchRequests": 0,
+    "costUSD": 0.0267996,
+    "contextWindow": 1000000,
+    "maxOutputTokens": 64000
+   }
+  },
+  "perCall": [
+   {
+    "input_tokens": 1,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2272,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 3,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   },
+   {
+    "input_tokens": 1,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 2272,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 0
+    },
+    "output_tokens": 3,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  ],
+  "answer": {
+   "check": [
+    {
+     "line": 11,
+     "why": "Repeated 'really' - emphasis or stumble? Listen once."
+    }
+   ],
+   "cut_words": [
+    {
+     "line": 4,
+     "from": 2,
+     "to": 2,
+     "text": "um",
+     "kind": "filler",
+     "reason": "Filler word, cut."
+    },
+    {
+     "line": 5,
+     "from": 1,
+     "to": 2,
+     "text": "It, uh,",
+     "kind": "fumble",
+     "reason": "Stutter before restart as 'it'."
+    },
+    {
+     "line": 12,
+     "from": 3,
+     "to": 3,
+     "text": "like",
+     "kind": "filler",
+     "reason": "Filler word, cut."
+    }
+   ],
+   "drop": [
+    {
+     "id": 2,
+     "kind": "false_start",
+     "reason": "Stumbled start, full take follows next line."
+    },
+    {
+     "id": 6,
+     "kind": "false_start",
+     "reason": "Abandoned sentence, finished version follows."
+    },
+    {
+     "id": 9,
+     "kind": "fumble",
+     "reason": "Cut off mid-sentence, complete take follows."
+    }
+   ],
+   "keep": [
+    1,
+    3,
+    4,
+    5,
+    7,
+    8,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+   ],
+   "shorten_pauses": {
+    "min_s": 1,
+    "keep_s": 0.3
+   }
+  }
  }
 ]
