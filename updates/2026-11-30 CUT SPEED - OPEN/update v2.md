@@ -37,7 +37,7 @@ video's length. Neither grows with the cut, which is ≤ 4 s.
 | — | More parallel encoders | 0 | VideoToolbox is the bottleneck (first preview 56 s one ffmpeg vs 58 s with 8) | rejected |
 
 **Recommended: 1 + 2 + 3 + 4 together, then 5.** End to end per cut on the 15-min file:
-**today median 10.3 s (max 57 s) → about 0.6 s (max 0.75 s)**, see §3.
+**today median 10.3 s (max 57 s) → median 0.59 s (max 0.76 s)** measured, see §3.
 
 ### Bug found on the way: 10.7 ms of sound lost per piece
 `-frames:v N` stops the whole output when the picture reaches N frames, with the last 512 sound samples still
@@ -48,7 +48,22 @@ any piece-with-sound design must use the trim.
 
 ## 3. End-to-end measurement (F1 + F2 + window join, trim fix)
 
-RESULTS_V2
+`measure/cut-speed.js 4 gridonly` on the same 15-min file, the same 22 cuts, 4 s pieces with sound inside
+(trim=end_frame), the new picture rebuilt by a ±60 s window join, and the full join done afterwards in the background.
+"Per cut" = new pieces (clips) + window join = time until the edited spot plays right. Cold cache only: 21 cuts
+(1–13 from a first run that was stopped, 15–22 from the rerun; cut 14 had been cached, so it is left out).
+
+| per cut, seconds | median | mean | max |
+|---|---|---|---|
+| **today** (whole-file preview rebuild, results-cut-speed-4s.json) | 10.27 | 16.5 | 57.1 |
+| **new: pieces + window join** | **0.59** | **0.56** | **0.76** |
+| of that: new pieces (1–2 per cut, 0.8–6.4 s of video) | 0.43 | 0.42 | 0.59 |
+| of that: window join (18–39 pieces) | 0.14 | 0.14 | 0.17 |
+| full join in the background (22 cuts) | 0.90 | 1.01 | 3.27 (one outlier) |
+
+Final length after 22 cuts (want 845.53 s): picture 846.0 s (frame rounding), **sound 845.58 s** — before the trim
+fix the sound was 844.19 s (1.34 s short, drifting); now it is within 0.05 s. With the 400 ms debounce removed (F3)
+the user waits about 0.6 s instead of 10 s — about 17× faster on the median, 75× on the worst cut.
 
 ## 4. Phases (each ends with tests)
 
