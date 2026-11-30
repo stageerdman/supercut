@@ -9,6 +9,7 @@ pub mod lines;
 #[cfg(test)]
 mod live_tests;
 pub mod notes;
+mod ops;
 mod prompt;
 pub mod record;
 mod similar;
@@ -54,10 +55,13 @@ pub fn propose(
         return Ok(Proposal::default());
     }
     let groups = similar::groups(&lines);
-    let (schema, system, transcript) = (picks::schema(), prompt::system(custom_rules), prompt::transcript(&lines, &groups));
+    let facts = facts::find(parts, &lines);
+    let (schema, system, transcript) = (picks::schema(), prompt::system(custom_rules), prompt::transcript(&lines, &groups, &facts));
     let Reply { answer, model, usage } = ask_claude(&Ask { prompt: &transcript, system: &system, schema: &schema })?;
-    let decided = decide::keep_last_takes(picks::parse(answer.clone(), lines.len() as u32)?, &groups);
-    let (cuts, notes) = (decide::cuts(&lines, &decided, &groups), notes::notes(&lines, &decided.picks.check));
+    let sizes: Vec<usize> = lines.iter().map(|l| facts::words_of(l).len()).collect();
+    let decided = decide::keep_last_takes(picks::parse(answer.clone(), &sizes)?, &groups);
+    let (cuts, _skipped) = decide::cuts(&lines, parts, &decided, &groups, &facts);
+    let notes = notes::notes(&lines, &decided.picks.check);
     let run = Run { app: record::app_build(), model, rules: record::rules_version(), custom: custom_rules.to_vec(), lines, groups, answer };
     Ok(Proposal { cuts, notes, run: Some(run), usage })
 }
@@ -75,6 +79,7 @@ mod tests {
     use super::lines::sample::part;
     use super::*;
     use crate::claude::ask::fake;
+    use crate::claude::picks::Kind;
     use decide::Source;
     use serde_json::{json, Value};
 
@@ -153,7 +158,7 @@ mod tests {
             r#"cat > /dev/null; echo '{"type":"system","subtype":"init","model":"claude-sonnet-x"}'; echo '{"type":"result","is_error":false,"structured_output":{"keep":[1,3,4],"drop":[{"id":2,"reason":"earlier take"}]}}'"#,
         );
         let p = run(&bin, &[part(5, RETAKES)], &[], "test").unwrap();
-        let cut = Cut { line: 2, part: 5, from: 2, to: 7, s: 1.0, e: 3.4, reason: "earlier take".into(), source: Source::Claude, instead: Some(3) };
+        let cut = Cut { line: 2, part: 5, from: 2, to: 7, s: 1.0, e: 3.4, reason: "earlier take".into(), kind: Kind::Other, source: Source::Claude, instead: Some(3) };
         assert_eq!(p.cuts, [cut]);
         assert!(p.notes.is_empty());
         assert_eq!(p.run.unwrap().model.as_deref(), Some("claude-sonnet-x"), "the model id travels from the stream to the record");

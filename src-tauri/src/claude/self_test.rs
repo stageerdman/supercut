@@ -33,7 +33,8 @@ pub fn run(bin: &Path, trace: &str) -> Result<Passed, AppError> {
     let prompt = prompt(&SENTENCES);
     // Magic's own rules, so the self-test proves what Magic will ask.
     let reply = ask(bin, &Ask { prompt: &prompt, system: crate::autocut::RULES, schema: &schema }, LIMIT, trace)?;
-    let picks = picks::parse(reply.answer, SENTENCES.len() as u32)?;
+    let sizes = SENTENCES.map(|s| s.split_whitespace().count());
+    let picks = picks::parse(reply.answer, &sizes)?;
     Ok(Passed { picks, model: reply.model, usage: reply.usage })
 }
 

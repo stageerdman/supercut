@@ -1,0 +1,113 @@
+//! Claude's cut operations → cuts. Claude names words by position and asks for "shorten pauses" as a rule;
+//! the app turns both into exact times from the words and the real pauses, and refuses what doesn't fit.
+
+use super::decide::{Cut, Source};
+use super::facts::{self, Pause};
+use super::lines::{Line, PartWords};
+use crate::claude::picks::{Kind, ShortenPauses, WordCut};
+
+/// Never shorten a pause to less than this: the cut would sound like a jump.
+const MIN_KEEP_S: f64 = 0.15;
+
+/// Word cuts that pass, plus a warning per one refused (a dropped line, or words that aren't what Claude read).
+pub fn word_cuts(lines: &[Line], parts: &[PartWords], dropped: &[u32], asked: &[WordCut]) -> (Vec<Cut>, Vec<String>) {
+    let mut cuts = Vec::new();
+    let mut skipped = Vec::new();
+    for wc in asked {
+        let line = lines.iter().find(|l| l.id == wc.line).expect("picks::parse checked the line");
+        match word_cut(line, parts, dropped, wc) {
+            Ok(cut) => cuts.push(cut),
+            Err(why) => skipped.push(format!("Skipped “{}” in line {}: {why}", wc.text, wc.line)),
+        }
+    }
+    (cuts, skipped)
+}
+
+fn word_cut(line: &Line, parts: &[PartWords], dropped: &[u32], wc: &WordCut) -> Result<Cut, &'static str> {
+    if dropped.contains(&line.id) {
+        return Err("the whole line goes");
+    }
+    let tokens = facts::words_of(line);
+    if tokens.len() != line.to - line.from {
+        return Err("its words can't be counted");
+    }
+    let said = tokens[wc.from - 1..wc.to].join(" ");
+    let read: Vec<String> = wc.text.split_whitespace().map(super::similar::token).collect();
+    if said != read.join(" ") {
+        return Err("the words there are different");
+    }
+    let part = parts.iter().find(|p| p.id == line.part).expect("lines come from these parts");
+    let (from, to) = (line.from + wc.from - 1, line.from + wc.to);
+    let (s, e) = (part.words[from].s, part.words[to - 1].e);
+    Ok(Cut { line: line.id, part: line.part, from, to, s, e, reason: wc.reason.clone(), kind: wc.kind, source: Source::Claude, instead: None })
+}
+
+/// Every pause of `min_s` or more, shortened to `keep_s` (half before, half after the cut), except where
+/// another cut already covers it.
+pub fn pause_cuts(lines: &[Line], pauses: &[Pause], rule: ShortenPauses, taken: &[Cut]) -> Vec<Cut> {
+    let keep = rule.keep_s.max(MIN_KEEP_S);
+    pauses
+        .iter()
+        .filter(|p| p.seconds() >= rule.min_s.max(keep))
+        .filter_map(|p| {
+            let (s, e) = (p.s + keep / 2.0, p.e - keep / 2.0);
+            let free = !taken.iter().any(|c| c.part == p.part && c.s < e && s < c.e);
+            free.then(|| pause_cut(lines, p, s, e))
+        })
+        .filter(|c| c.e > c.s)
+        .collect()
+}
+
+fn pause_cut(lines: &[Line], p: &Pause, s: f64, e: f64) -> Cut {
+    let line = lines.iter().find(|l| l.id == p.line).expect("pauses are placed in lines");
+    let at = line.from + p.after_word.unwrap_or(line.to - line.from);
+    Cut { line: p.line, part: p.part, from: at, to: at, s, e, reason: "Long pause".into(), kind: Kind::Pause, source: Source::Claude, instead: None }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::lines::{sample::part, split};
+    use super::*;
+
+    fn ask(line: u32, from: usize, to: usize, text: &str) -> WordCut {
+        WordCut { line, from, to, text: text.into(), kind: Kind::Filler, reason: "Filler".into() }
+    }
+
+    #[test]
+    fn a_word_cut_takes_the_words_times() {
+        let parts = [part(1, "Hi. So um we start.")]; // "So" 0.5 · "um" 1.0–1.4
+        let (cuts, skipped) = word_cuts(&split(&parts), &parts, &[], &[ask(2, 2, 2, "um")]);
+        assert!(skipped.is_empty());
+        assert_eq!((cuts[0].from, cuts[0].to, cuts[0].s, cuts[0].e, cuts[0].kind), (2, 3, 1.0, 1.4, Kind::Filler));
+    }
+
+    #[test]
+    fn a_word_cut_that_names_other_words_or_a_dropped_line_is_skipped() {
+        let parts = [part(1, "So um we start.")];
+        let lines = split(&parts);
+        let (cuts, skipped) = word_cuts(&lines, &parts, &[], &[ask(1, 3, 3, "um")]);
+        assert!(cuts.is_empty() && skipped[0].contains("different"), "{skipped:?}");
+        let (cuts, skipped) = word_cuts(&lines, &parts, &[1], &[ask(1, 2, 2, "um,")]);
+        assert!(cuts.is_empty() && skipped[0].contains("whole line"), "{skipped:?}");
+    }
+
+    #[test]
+    fn long_pauses_shrink_to_what_is_kept_and_short_ones_stay() {
+        let lines = split(&[part(1, "One. Two. Three.")]);
+        let pause = |line, s, e| Pause { part: 1, line, after_word: None, s, e };
+        let pauses = [pause(1, 0.5, 2.5), pause(2, 3.0, 3.5)];
+        let cuts = pause_cuts(&lines, &pauses, ShortenPauses { min_s: 0.8, keep_s: 0.5 }, &[]);
+        assert_eq!(cuts.len(), 1);
+        assert_eq!((cuts[0].s, cuts[0].e, cuts[0].from, cuts[0].kind), (0.75, 2.25, 1, Kind::Pause));
+    }
+
+    #[test]
+    fn a_pause_already_inside_a_cut_is_left_alone_and_keep_has_a_floor() {
+        let lines = split(&[part(1, "One. Two.")]);
+        let pauses = [Pause { part: 1, line: 1, after_word: None, s: 0.4, e: 2.4 }];
+        let rule = ShortenPauses { min_s: 0.5, keep_s: 0.0 };
+        let got = pause_cuts(&lines, &pauses, rule, &[]);
+        assert!((got[0].s - 0.475).abs() < 1e-9, "keeps at least 0.15 s");
+        assert!(pause_cuts(&lines, &pauses, rule, &got).is_empty());
+    }
+}
