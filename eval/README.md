@@ -49,4 +49,17 @@ A word counts as cut when at least half of it is inside a cut. When the same wor
 | tokens | 80,053 | 80,561 |
 | cost | $0.23 | $0.21 |
 
-Results vary from run to run: in run 2, case 02 missed two false starts. Judge a change over 2 or more runs (`EVAL_RUNS=2`), not one. A tool change must keep **wrong = 0** and **broken = 0**.
+## After the AI Tools v2 changes (0.1.12, 3 runs, `eval/results/2026-11-30T0705.json`)
+
+| | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| accuracy | 0.990 | 0.994 | 0.990 |
+| word cuts right | 88/92 | 92/92 | 88/92 |
+| wrong / broken | 0 / 0 | **2** / 0 | 0 / 0 |
+| pauses cut | 6/7 | 6/7 | 6/7 |
+| tokens | 19,869 | 20,137 | 19,187 |
+| cost | $0.086 | $0.089 | $0.075 |
+
+Still open: case 06 run 2 cut one "really" of "really really" and the "So" before "um" (the repeat tag fires on emphasis doubles too); case 02 misses the complete-sentence false start "Then the eggs go." in 2 of 3 runs (no tag catches it); case 08's 0.6 s pause inside "use … use" is never cut.
+
+Results vary from run to run: in baseline run 2, case 02 missed two false starts. Judge a change over 2 or more runs (`EVAL_RUNS=2`), not one. A tool change must keep **wrong = 0** and **broken = 0**.
