@@ -53,9 +53,10 @@ mod tests {
     fn a_good_answer_from_claude_becomes_picks() {
         let bin = fake::claude(
             "picker",
-            r#"cat > /dev/null; echo '{"type":"result","is_error":false,"structured_output":{"keep":[2,3],"drop":[{"id":1,"reason":"false start"}]}}'"#,
+            r#"cat > /dev/null; echo '{"type":"result","is_error":false,"structured_output":{"drop":[{"id":1,"reason":"false start"}]}}'"#,
         );
-        assert_eq!(run(&bin, "test").unwrap().picks.keep, [2, 3]);
+        let picks = run(&bin, "test").unwrap().picks;
+        assert!(picks.dropped(1) && !picks.dropped(2) && !picks.dropped(3));
     }
 
     /// The real thing: this Mac's `claude` on the user's subscription. Skipped if Claude
@@ -66,6 +67,6 @@ mod tests {
         let t0 = std::time::Instant::now();
         let picks = run(&bin, "live-test").unwrap().picks;
         println!("# claude answered in {:.1} s: {}", t0.elapsed().as_secs_f64(), serde_json::to_string(&picks).unwrap());
-        assert!(picks.keep.contains(&2) && picks.keep.contains(&3), "kept the full take and the next sentence");
+        assert!(!picks.dropped(2) && !picks.dropped(3), "kept the full take and the next sentence");
     }
 }

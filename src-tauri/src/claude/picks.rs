@@ -1,13 +1,14 @@
-//! Claude's answer: which sentences to keep, plus a few cut operations inside kept sentences. Times stay in
-//! the app: Claude names lines and word positions by number only, so it can never invent a timestamp.
+//! Claude's answer: which sentences to drop, plus a few cut operations inside kept sentences. Every line not
+//! dropped stays. Times stay in the app: Claude names lines and word positions by number only, so it can never
+//! invent a timestamp.
 
 use crate::error::AppError;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+/// Older answers and run records also carry a `keep` list; it is ignored (kept = not dropped).
 #[derive(Serialize, Deserialize, Debug, PartialEq, Default)]
 pub struct Picks {
-    pub keep: Vec<u32>,
     pub drop: Vec<Dropped>,
     /// Lines Claude wants the user to listen to or decide on (Magic's notes). Optional: zero is normal.
     #[serde(default)]
@@ -18,6 +19,12 @@ pub struct Picks {
     /// The one rule-style operation: the app shortens every pause of `min_s` or more down to `keep_s`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shorten_pauses: Option<ShortenPauses>,
+}
+
+impl Picks {
+    pub fn dropped(&self, line: u32) -> bool {
+        self.drop.iter().any(|d| d.id == line)
+    }
 }
 
 /// What a cut is, so Review can accept or reject a whole kind at once.
@@ -78,7 +85,6 @@ pub fn schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "keep": {"type": "array", "items": {"type": "integer"}},
             "drop": {"type": "array", "items": {
                 "type": "object",
                 "properties": {"id": {"type": "integer"}, "reason": {"type": "string"}, "kind": {"type": "string", "enum": KINDS}},
@@ -103,20 +109,23 @@ pub fn schema() -> Value {
                 "required": ["min_s", "keep_s"]
             }
         },
-        "required": ["keep", "drop"]
+        "required": ["drop"]
     })
 }
 
 /// Checks the answer against the sentences that were sent: `sizes[i]` is how many words line i + 1 has.
-/// Every sentence decided exactly once, no unknown ids, word cuts inside their line.
+/// Drops name known lines, each once; word cuts stay inside their line.
 pub fn parse(answer: Value, sizes: &[usize]) -> Result<Picks, AppError> {
     let bad = |why: String| AppError::ClaudeFailed(format!("the answer didn't fit the transcript ({why})"));
     let picks: Picks = serde_json::from_value(answer).map_err(|e| bad(e.to_string()))?;
     let count = sizes.len() as u32;
-    let mut ids: Vec<u32> = picks.keep.iter().copied().chain(picks.drop.iter().map(|d| d.id)).collect();
+    let mut ids: Vec<u32> = picks.drop.iter().map(|d| d.id).collect();
     ids.sort_unstable();
-    if ids != (1..=count).collect::<Vec<_>>() {
-        return Err(bad(format!("decided {ids:?} for sentences 1–{count}")));
+    if let Some(id) = ids.iter().find(|&&id| id == 0 || id > count) {
+        return Err(bad(format!("dropped line {id} of 1–{count}")));
+    }
+    if let Some(pair) = ids.windows(2).find(|p| p[0] == p[1]) {
+        return Err(bad(format!("dropped line {} twice", pair[0])));
     }
     if let Some(c) = picks.cut_words.iter().find(|c| !fits(c, sizes)) {
         return Err(bad(format!("words {}–{} of line {} don't exist", c.from, c.to, c.line)));
@@ -135,8 +144,8 @@ mod tests {
 
     #[test]
     fn a_complete_answer_is_accepted() {
-        let p = parse(json!({"keep": [2, 3], "drop": [{"id": 1, "reason": "false start", "kind": "false_start"}]}), &[3, 3, 3]).unwrap();
-        assert_eq!(p.keep, [2, 3]);
+        let p = parse(json!({"drop": [{"id": 1, "reason": "false start", "kind": "false_start"}]}), &[3, 3, 3]).unwrap();
+        assert!(p.dropped(1) && !p.dropped(2) && !p.dropped(3), "every line not dropped stays");
         assert_eq!(p.drop[0], Dropped { id: 1, reason: "false start".into(), kind: Kind::FalseStart });
         assert!(p.check.is_empty() && p.cut_words.is_empty() && p.shorten_pauses.is_none(), "all optional");
     }
@@ -149,7 +158,7 @@ mod tests {
 
     #[test]
     fn word_cuts_and_shorten_pauses_are_read() {
-        let answer = json!({"keep": [1], "drop": [], "cut_words": [{"line": 1, "from": 2, "to": 2, "text": "um", "kind": "filler", "reason": "Filler"}],
+        let answer = json!({"drop": [], "cut_words": [{"line": 1, "from": 2, "to": 2, "text": "um", "kind": "filler", "reason": "Filler"}],
             "shorten_pauses": {"min_s": 0.8, "keep_s": 0.3}});
         let p = parse(answer, &[4]).unwrap();
         assert_eq!(p.cut_words[0], WordCut { line: 1, from: 2, to: 2, text: "um".into(), kind: Kind::Filler, reason: "Filler".into() });
@@ -159,33 +168,39 @@ mod tests {
     #[test]
     fn word_cuts_outside_their_line_are_rejected() {
         for (line, from, to) in [(2, 1, 1), (0, 1, 1), (1, 0, 1), (1, 3, 2), (1, 1, 5)] {
-            let answer = json!({"keep": [1], "drop": [], "cut_words": [{"line": line, "from": from, "to": to, "text": "", "kind": "filler", "reason": ""}]});
+            let answer = json!({"drop": [], "cut_words": [{"line": line, "from": from, "to": to, "text": "", "kind": "filler", "reason": ""}]});
             assert!(matches!(parse(answer, &[4]), Err(AppError::ClaudeFailed(_))), "{line} {from}-{to}");
         }
     }
 
     #[test]
     fn the_check_list_is_read_when_there() {
-        let p = parse(json!({"keep": [1], "drop": [], "check": [{"line": 1, "why": "Listen?"}]}), &[1]).unwrap();
+        let p = parse(json!({"drop": [], "check": [{"line": 1, "why": "Listen?"}]}), &[1]).unwrap();
         assert_eq!(p.check, [Check { line: 1, why: "Listen?".into(), color: None }]);
     }
 
     #[test]
     fn a_check_may_name_a_note_colour() {
-        let p = parse(json!({"keep": [1], "drop": [], "check": [{"line": 1, "why": "Fix", "color": "red"}]}), &[1]).unwrap();
+        let p = parse(json!({"drop": [], "check": [{"line": 1, "why": "Fix", "color": "red"}]}), &[1]).unwrap();
         assert_eq!(p.check[0].color.as_deref(), Some("red"));
         assert_eq!(schema()["properties"]["check"]["items"]["properties"]["color"]["enum"][1], "red");
     }
 
     #[test]
-    fn missing_doubled_or_unknown_ids_are_rejected() {
-        for answer in [json!({"keep": [1], "drop": []}), json!({"keep": [1, 1, 2], "drop": []}), json!({"keep": [1, 2, 9], "drop": []})] {
-            assert!(matches!(parse(answer, &[1, 1]), Err(AppError::ClaudeFailed(_))));
+    fn doubled_or_unknown_drop_ids_are_rejected() {
+        let d = |id| json!({"id": id, "reason": "x"});
+        for drop in [vec![d(1), d(1)], vec![d(9)], vec![d(0)]] {
+            assert!(matches!(parse(json!({"drop": drop}), &[1, 1]), Err(AppError::ClaudeFailed(_))), "{drop:?}");
         }
     }
 
     #[test]
+    fn an_older_answer_with_a_keep_list_still_reads() {
+        assert!(parse(json!({"keep": [1], "drop": []}), &[1, 1]).unwrap().drop.is_empty());
+    }
+
+    #[test]
     fn a_wrong_shape_is_rejected() {
-        assert!(matches!(parse(json!({"keep": "all"}), &[1, 1]), Err(AppError::ClaudeFailed(_))));
+        assert!(matches!(parse(json!({"drop": "all"}), &[1, 1]), Err(AppError::ClaudeFailed(_))));
     }
 }

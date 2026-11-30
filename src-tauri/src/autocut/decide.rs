@@ -1,4 +1,4 @@
-//! Claude's keep/drop → cuts. The built-in rule lives here, in code: Claude decides how many
+//! Claude's drops → cuts. The built-in rule lives here, in code: Claude decides how many
 //! takes of a re-recorded line stay; which ones is ours — the last.
 
 use super::facts::Facts;
@@ -47,12 +47,10 @@ pub fn keep_last_takes(mut picks: Picks, groups: &[Vec<u32>]) -> Decided {
     let mut by_rule = Vec::new();
     for group in groups {
         let last = *group.last().expect("groups have two or more takes");
-        let Some(&latest_kept) = group.iter().rev().find(|id| picks.keep.contains(id)) else { continue };
+        let Some(&latest_kept) = group.iter().rev().find(|&&id| !picks.dropped(id)) else { continue };
         if latest_kept == last {
             continue;
         }
-        picks.keep.retain(|&id| id != latest_kept);
-        picks.keep.push(last);
         picks.drop.retain(|d| d.id != last);
         picks.drop.push(Dropped { id: latest_kept, reason: EARLIER_TAKE.into(), kind: Kind::Retake });
         by_rule.push(latest_kept);
@@ -93,15 +91,15 @@ fn line_cuts(lines: &[Line], decided: &Decided, groups: &[Vec<u32>]) -> Vec<Cut>
             reason: d.reason.clone(),
             kind: d.kind,
             source: if by_rule.contains(&l.id) { Source::Rule } else { Source::Claude },
-            instead: kept_take(l.id, &picks.keep, groups),
+            instead: kept_take(l.id, picks, groups),
         })
         .collect()
 }
 
 /// The take that stays in the dropped line's group: its latest kept take. None outside a group, or if all went.
-fn kept_take(line: u32, keep: &[u32], groups: &[Vec<u32>]) -> Option<u32> {
+fn kept_take(line: u32, picks: &Picks, groups: &[Vec<u32>]) -> Option<u32> {
     let group = groups.iter().find(|g| g.contains(&line))?;
-    group.iter().rev().find(|id| keep.contains(id)).copied()
+    group.iter().rev().find(|&&id| !picks.dropped(id)).copied()
 }
 
 #[cfg(test)]
@@ -111,9 +109,9 @@ mod tests {
     use super::*;
     use crate::claude::picks::{ShortenPauses, WordCut};
 
-    fn picks(keep: &[u32], drop: &[u32]) -> Picks {
+    fn picks(drop: &[u32]) -> Picks {
         let drop = drop.iter().map(|&id| Dropped { id, reason: "claude".into(), kind: Kind::Fumble }).collect();
-        Picks { keep: keep.to_vec(), drop, ..Default::default() }
+        Picks { drop, ..Default::default() }
     }
 
     /// Cuts of the lines in `parts`, with no facts found.
@@ -121,18 +119,17 @@ mod tests {
         cuts(&split(parts), parts, d, groups, &Facts::default()).0
     }
 
-    fn sorted(d: &Decided) -> (Vec<u32>, Vec<u32>) {
-        let mut keep = d.picks.keep.clone();
+    /// The dropped lines, sorted; every other line stays.
+    fn sorted(d: &Decided) -> Vec<u32> {
         let mut drop: Vec<u32> = d.picks.drop.iter().map(|d| d.id).collect();
-        keep.sort_unstable();
         drop.sort_unstable();
-        (keep, drop)
+        drop
     }
 
     #[test]
     fn an_earlier_take_kept_over_the_last_is_swapped() {
-        let d = keep_last_takes(picks(&[1, 2, 4], &[3]), &[vec![2, 3]]);
-        assert_eq!(sorted(&d), (vec![1, 3, 4], vec![2]));
+        let d = keep_last_takes(picks(&[3]), &[vec![2, 3]]);
+        assert_eq!(sorted(&d), [2]);
         assert_eq!(d.picks.drop[0].reason, EARLIER_TAKE);
         assert_eq!(d.by_rule, [2], "the rule, not Claude, dropped take 2");
     }
@@ -142,7 +139,7 @@ mod tests {
         // Lines: 1 "Hi." · 2, 3, 4 three takes · 5 "Um." (a fumble outside any group).
         let parts = [part(1, "Hi. Take a. Take b. Take c. Um.")];
         let groups = [vec![2, 3, 4]];
-        let d = keep_last_takes(picks(&[1, 3], &[2, 4, 5]), &groups); // Claude kept take 3: the rule moves it to 4
+        let d = keep_last_takes(picks(&[2, 4, 5]), &groups); // Claude kept take 3: the rule moves it to 4
         let got: Vec<_> = line_cuts_of(&parts, &d, &groups).iter().map(|c| (c.line, c.source, c.instead, c.kind)).collect();
         assert_eq!(got, [(2, Source::Claude, Some(4), Kind::Fumble), (3, Source::Rule, Some(4), Kind::Retake), (5, Source::Claude, None, Kind::Fumble)]);
     }
@@ -151,14 +148,14 @@ mod tests {
     fn no_take_stays_when_claude_drops_them_all() {
         let parts = [part(1, "Take a. Take b.")];
         let groups = [vec![1, 2]];
-        let d = keep_last_takes(picks(&[], &[1, 2]), &groups);
+        let d = keep_last_takes(picks(&[1, 2]), &groups);
         assert!(line_cuts_of(&parts, &d, &groups).iter().all(|c| c.instead.is_none()));
     }
 
     #[test]
     fn word_and_pause_cuts_join_the_line_cuts_in_play_order() {
         let parts = [part(1, "Take one. So um yes.")];
-        let mut p = picks(&[2], &[1]);
+        let mut p = picks(&[1]);
         p.cut_words = vec![WordCut { line: 2, from: 2, to: 2, text: "um".into(), kind: Kind::Filler, reason: "Filler".into() }];
         p.shorten_pauses = Some(ShortenPauses { min_s: 0.8, keep_s: 0.3 });
         let facts = Facts { pauses: vec![Pause { part: 1, line: 2, after_word: None, s: 2.4, e: 4.0 }], ..Default::default() };
@@ -170,30 +167,30 @@ mod tests {
 
     #[test]
     fn claudes_choice_stands_when_it_kept_the_last_take() {
-        assert_eq!(sorted(&keep_last_takes(picks(&[3], &[1, 2]), &[vec![1, 2, 3]])), (vec![3], vec![1, 2]));
+        assert_eq!(sorted(&keep_last_takes(picks(&[1, 2]), &[vec![1, 2, 3]])), [1, 2]);
     }
 
     #[test]
     fn claude_may_keep_both_when_they_only_sound_alike() {
-        assert_eq!(sorted(&keep_last_takes(picks(&[1, 2], &[]), &[vec![1, 2]])), (vec![1, 2], vec![]));
+        assert!(sorted(&keep_last_takes(picks(&[]), &[vec![1, 2]])).is_empty());
     }
 
     #[test]
     fn claude_may_drop_every_take() {
-        assert_eq!(sorted(&keep_last_takes(picks(&[], &[1, 2]), &[vec![1, 2]])), (vec![], vec![1, 2]));
+        assert_eq!(sorted(&keep_last_takes(picks(&[1, 2]), &[vec![1, 2]])), [1, 2]);
     }
 
     #[test]
     fn of_three_takes_the_latest_kept_one_moves_to_the_last() {
         // Claude kept takes 1 and 2: it wanted two lines; the rule keeps 1 and 3.
-        assert_eq!(sorted(&keep_last_takes(picks(&[1, 2], &[3]), &[vec![1, 2, 3]])), (vec![1, 3], vec![2]));
+        assert_eq!(sorted(&keep_last_takes(picks(&[3]), &[vec![1, 2, 3]])), [2]);
     }
 
     #[test]
     fn dropped_lines_become_cuts_with_word_ranges_and_times() {
         let parts = [part(1, "Take one. Take two."), part(2, "Bye now.")];
         let dropped = vec![Dropped { id: 3, reason: "fumble".into(), kind: Kind::Fumble }, Dropped { id: 1, reason: "earlier take".into(), kind: Kind::Retake }];
-        let d = Decided { picks: Picks { keep: vec![2], drop: dropped, ..Default::default() }, by_rule: vec![] };
+        let d = Decided { picks: Picks { drop: dropped, ..Default::default() }, by_rule: vec![] };
         let cut = |line, part, reason: &str, kind| Cut { line, part, from: 0, to: 2, s: 0.0, e: 0.9, reason: reason.into(), kind, source: Source::Claude, instead: None };
         assert_eq!(line_cuts_of(&parts, &d, &[]), [cut(1, 1, "earlier take", Kind::Retake), cut(3, 2, "fumble", Kind::Fumble)]);
     }

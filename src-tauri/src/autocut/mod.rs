@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn claude_sees_numbered_lines_and_the_groups() {
         let mut seen = String::new();
-        let answer = json!({"keep": [1, 2, 3, 4], "drop": []});
+        let answer = json!({"drop": []});
         propose(&[part(1, RETAKES)], &[], |q| {
             seen = q.prompt.to_owned();
             reply(answer)
@@ -111,7 +111,7 @@ mod tests {
 
     #[test]
     fn the_last_take_is_kept_even_if_claude_picks_the_first() {
-        let answer = json!({"keep": [1, 2, 4], "drop": [{"id": 3, "reason": "worse"}]});
+        let answer = json!({"drop": [{"id": 3, "reason": "worse"}]});
         let cuts = propose(&[part(1, RETAKES)], &[], |_| reply(answer)).unwrap().cuts;
         assert_eq!(cuts.len(), 1);
         assert_eq!((cuts[0].from, cuts[0].to, cuts[0].reason.as_str()), (2, 7, decide::EARLIER_TAKE));
@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn the_run_record_keeps_what_claude_read_and_answered() {
-        let answer = json!({"keep": [1, 2, 4], "drop": [{"id": 3, "reason": "worse"}]});
+        let answer = json!({"drop": [{"id": 3, "reason": "worse"}]});
         let run = propose(&[part(1, RETAKES)], &["Keep every joke.".into()], |_| reply(answer.clone())).unwrap().run.unwrap();
         assert_eq!(run.model.as_deref(), Some("claude-test-1"));
         assert_eq!((run.rules, run.custom), (record::rules_version(), vec!["Keep every joke.".to_owned()]));
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn custom_rules_reach_claude() {
         let mut system = String::new();
-        let answer = json!({"keep": [1], "drop": []});
+        let answer = json!({"drop": []});
         propose(&[part(1, "Hi.")], &["Keep every joke.".into()], |q| {
             system = q.system.to_owned();
             reply(answer)
@@ -147,15 +147,15 @@ mod tests {
 
     #[test]
     fn claudes_check_list_becomes_notes_beside_the_cuts() {
-        let answer = json!({"keep": [1, 3, 4], "drop": [{"id": 2, "reason": "earlier take"}], "check": [{"line": 3, "why": "Two good takes. Listen?"}]});
+        let answer = json!({"drop": [{"id": 2, "reason": "earlier take"}], "check": [{"line": 3, "why": "Two good takes. Listen?"}]});
         let p = propose(&[part(1, RETAKES)], &[], |_| reply(answer)).unwrap();
         assert_eq!(p.cuts.len(), 1);
         assert_eq!(p.notes, [Note { part: 1, s: 3.5, e: 6.4, text: "Two good takes. Listen?".into(), color: None }]);
     }
 
     #[test]
-    fn an_answer_that_skips_a_line_is_an_error() {
-        let err = propose(&[part(1, RETAKES)], &[], |_| reply(json!({"keep": [1], "drop": []}))).unwrap_err();
+    fn an_answer_that_drops_an_unknown_line_is_an_error() {
+        let err = propose(&[part(1, RETAKES)], &[], |_| reply(json!({"drop": [{"id": 9, "reason": "x"}]}))).unwrap_err();
         assert!(matches!(err, AppError::ClaudeFailed(_)));
     }
 
@@ -163,7 +163,7 @@ mod tests {
     fn end_to_end_through_a_fake_claude() {
         let bin = fake::claude(
             "autocut",
-            r#"cat > /dev/null; echo '{"type":"system","subtype":"init","model":"claude-sonnet-x"}'; echo '{"type":"result","is_error":false,"structured_output":{"keep":[1,3,4],"drop":[{"id":2,"reason":"earlier take"}]}}'"#,
+            r#"cat > /dev/null; echo '{"type":"system","subtype":"init","model":"claude-sonnet-x"}'; echo '{"type":"result","is_error":false,"structured_output":{"drop":[{"id":2,"reason":"earlier take"}]}}'"#,
         );
         let p = run(&bin, &[part(5, RETAKES)], &[], "test").unwrap();
         let cut = Cut { line: 2, part: 5, from: 2, to: 7, s: 1.0, e: 3.4, reason: "earlier take".into(), kind: Kind::Other, source: Source::Claude, instead: Some(3) };
@@ -176,7 +176,7 @@ mod tests {
     fn end_to_end_with_every_cut_operation_and_the_dry_run() {
         let bin = fake::claude(
             "autocut-ops",
-            r#"cat > /dev/null; echo '{"type":"result","is_error":false,"structured_output":{"keep":[1,2],"drop":[{"id":3,"reason":"Outro","kind":"other"}],"cut_words":[{"line":2,"from":2,"to":2,"text":"um","kind":"filler","reason":"Filler"}],"shorten_pauses":{"min_s":1.0,"keep_s":0.4}}}'"#,
+            r#"cat > /dev/null; echo '{"type":"result","is_error":false,"structured_output":{"drop":[{"id":3,"reason":"Outro","kind":"other"}],"cut_words":[{"line":2,"from":2,"to":2,"text":"um","kind":"filler","reason":"Filler"}],"shorten_pauses":{"min_s":1.0,"keep_s":0.4}}}'"#,
         );
         // Hi 0–0.4 · 2 s silence · So 2.5, um 3.0–3.4, we, start. · Bye. 4.5–4.9
         let talking = vec![crate::speech::Span { s: 0.0, e: 0.45 }, crate::speech::Span { s: 2.45, e: 4.95 }];
@@ -196,7 +196,7 @@ mod tests {
         // Answers only when the user's rule is in its arguments (the system prompt).
         let bin = fake::claude(
             "autocut-rules",
-            r#"cat > /dev/null; case "$*" in *"- Keep every joke."*) echo '{"type":"result","is_error":false,"structured_output":{"keep":[1],"drop":[]}}';; *) echo 'rule missing' >&2; exit 3;; esac"#,
+            r#"cat > /dev/null; case "$*" in *"- Keep every joke."*) echo '{"type":"result","is_error":false,"structured_output":{"drop":[]}}';; *) echo 'rule missing' >&2; exit 3;; esac"#,
         );
         let p = run(&bin, &[part(1, "Hi.")], &["Keep every joke.".into()], "test").unwrap();
         assert!(p.cuts.is_empty() && p.run.is_some());
