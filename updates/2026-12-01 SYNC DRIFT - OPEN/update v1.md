@@ -38,9 +38,16 @@ move sound. Each one throws away a late track's start delay:
 
 ## Status
 - [x] Root cause and the decode fix (Elon, `report.md`).
-- [ ] Phase 1 — measure.
-- [ ] Phase 2 — one time base for sound.
-- [ ] Phase 3 — long and variable-rate.
+- [x] Phase 1 — measure. `src-tauri/src/sync_tests/` (`meter.rs` builds the marks sources and reads flash/beep
+  times). Found: on a late-sound source the preview pieces ran up to 50 ms long, so every later piece and the map
+  drifted (61 ms by the end of the 20-minute late+VFR source); a swapped recording whose own sound starts late
+  landed 329 ms early; export was already within a frame but used its own filter.
+- [x] Phase 2 — one time base for sound. `audio::from_zero(rate)` is the one filter; `audio.rs` decode,
+  `preview/plan.rs` `piece_args` and `cut_sound` (export reuses it), `swap/plan.rs` `sound_filter` all use it.
+  Preview cache VERSION 3 and swap VERSION 2, so old previews and swaps are rebuilt.
+- [x] Phase 3 — long and variable-rate. Steady, late, variable-rate chains (source, proxy, preview + map, export),
+  swap at offset 0 from a late recording, and a 20-minute late + VFR source: all within one frame, no build-up
+  (~13 s in `npm run test:rust`). The swap auto-match case was dropped: periodic test beeps have no unique match.
 - [ ] Phase 4 — release.
 
 ## Decisions
