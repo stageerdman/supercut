@@ -70,10 +70,16 @@ clean time. Everything else in the film leads to that moment or proves it.
 
 ## Status
 - [x] Phase 1: storyboard written (`marketing/loop-video/storyboard.md`), roadmap and wiki in this folder.
-- [ ] Phase 2: footage
-- [ ] Phase 3: staged app
-- [ ] Phase 4: render
+- [x] Phase 2: footage. The user recorded `marketing/loop-video/footage/raw.mov` (43.6 s, git-ignored). The app's own
+  Parakeet model and the real Magic (`npm run real-videos`, 3 runs, same 6 cuts each) gave
+  `marketing/loop-video/render/data/` (words, cut list, report). Raw 00:43 → clean 00:25 in the app (15.3 s from the
+  first kept word).
+- [x] Phase 3: staged app. Not a replica: the real app (`src/`) runs in Chromium with a stand-in Tauri bridge fed the
+  real data (`render/seed.mjs`), so colours, strikes, hatch and review bar are the real ones. Driven per frame by
+  `render/frames.mjs` on one clock (`render/film.mjs`).
+- [x] Phase 4: render. `render/encode.mjs` → `render/work/out/` (1080p60 MP4 + WebM, poster, lossless-ish master).
+  Run steps and every departure from the storyboard: `render/README.md`.
 - [ ] Phase 5: URL
 
 ## Next
-Shutter starts Phase 2: decide the footage source (storyboard § Footage), record or source it, run the real Magic Cut.
+Phase 5: publish the page with the MP4/WebM under erdman.xyz; Steve watches three loops and signs.

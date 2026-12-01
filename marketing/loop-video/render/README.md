@@ -13,7 +13,12 @@ node prep.mjs               # work/raw.webm (player proxy) + work/waveform.json 
 node frames.mjs             # app shots 2-8 -> work/frames/ (about 3 min)
 node frames.mjs --overlays  # captions + end super layers -> work/overlays/
 node encode.mjs             # -> work/out/ (master .mkv, 1080p .mp4 and .webm, poster .jpg)
+node check.mjs              # duration, frames and size read from the mp4 + contact sheets in work/check/
 ```
+
+Last render: 29.47 s, 1768 frames at 60 fps, 1920x1080; MP4 7.26 MB (H.264 High, faststart), WebM 5.35 MB (VP9);
+sound −16.4 LUFS, true peak −1.2 dBFS. A frame rendered alone (`--at`) matches the same frame of a full run by eye
+(not byte for byte: video decoding and font rasterising vary by a few pixels).
 
 Needs `../footage/raw.mov` (kept out of git; 43.6 s, OBS, voice on audio track 1). Check single frames with
 `node frames.mjs --at 6.3 9.8` (to `work/stills/`) and `node sheet.mjs out.jpg a.png b.png ...` (contact sheet).

@@ -45,7 +45,7 @@ f.push(`[as0]atrim=start=${RAW_IN}:end=${RAW_OUT},asetpts=PTS-STARTPTS,afade=t=i
 f.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${CLEAN_AT - APP_FROM},${af}[a2]`);
 spans.forEach(([a, b], i) => f.push(`[as${i + 1}]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=0.008,afade=t=out:st=${b - a - 0.008}:d=0.008[ac${i}]`));
 f.push(`${spans.map((_, i) => `[ac${i}]`).join('')}concat=n=${n}:v=0:a=1[a3]`);
-f.push(`[a1][a2][a3]concat=n=3:v=0:a=1,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,atrim=duration=${END}[a]`);
+f.push(`[a1][a2][a3]concat=n=3:v=0:a=1,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,${af},atrim=duration=${END}[a]`);
 
 const master = out + 'magiccut-loop_master.mkv';
 console.log('master', END.toFixed(2), 's');
