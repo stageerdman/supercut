@@ -223,11 +223,28 @@ const PICS = {
       await app.mouse.move(5, 5);
       await app.waitForTimeout(800);
       await pause(app);
-      const r = { x: 176, y: 299, w: 1104 / this.k, h: 225 };
-      this.view = { pps: 150 / this.k, t: 28.6, atX: r.x + 48 / this.k };
+      // Two cards: the review bar (under the player) and the timeline. In the app an empty 40 pt row sits between
+      // them (y 344..384 at 800 x 560), so one card would show a blank band; the player above the bar stays out.
+      const bar = await rect(app, '#review-bar');
+      const seg = await rect(app, '#review-bar [role="group"]');
+      const tl = await rect(app, '#timeline');
+      const X = 176; // the timeline crop's left edge (the view is pinned relative to it)
+      // The bar: from just past the filter segment (cropped off, as the spec allows) to the bar's right end. The card
+      // runs on to the canvas edge in the bar's own fill; the counter stays well inside.
+      const bx = seg.x + seg.w + 1;
+      const barR = { x: bx, y: bar.y + 1, w: bar.x + bar.w - bx - 1, h: bar.h - 1 };
+      const track = { x: X, y: tl.y + 1, w: 1104 / this.k, h: 524 - tl.y - 1 };
+      const padL = 16;
+      const counterRight = CARD_X + (padL + 468 - bx) * this.k; // the counter ends at app x 468 (probed)
+      console.log('pic 3 bar', bar, 'seg right', bx, 'timeline y', tl.y, 'counter right (canvas)', counterRight.toFixed(0));
+      if (counterRight > W - 48) throw new Error('pic 3: the counter is too close to the right edge');
+      this.view = { pps: 150 / this.k, t: 28.6, atX: X + 48 / this.k };
       console.log('pic 3 view:', await pinView(app, this.view));
       this.ok = await rect(app, '[title^="Looks good"]');
-      this.cards = layoutCards([{ r, pad: { t: 0, b: 0, l: 0 }, fill: await fillAt(app, r.x + 2, r.y + 2) }], this.k);
+      this.cards = layoutCards([
+        { r: barR, pad: { t: 12, b: 12, l: padL }, fill: await app.evaluate(() => getComputedStyle(document.getElementById('review-bar')).backgroundColor) },
+        { r: track, pad: { t: 0, b: 0, l: 0 }, fill: await fillAt(app, X + 2, track.y + 2) },
+      ], this.k);
     },
     async step(app, t) {
       if (t >= 1000 && !this.down) {

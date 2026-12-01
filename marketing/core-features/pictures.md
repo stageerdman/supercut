@@ -67,7 +67,7 @@ The rule that sets every k: **the words that carry the story must be ≥ 36 canv
 - `prefers-reduced-motion: reduce` → the still only, no video.
 
 ### Files
-In `marketing/core-features/pictures/`, per picture `NN-name`:
+In `marketing/core-features/images/` (rendered by `render/pics.mjs`, see `render/README.md`), per picture `NN-name`:
 
 | File | What |
 |---|---|
@@ -75,6 +75,16 @@ In `marketing/core-features/pictures/`, per picture `NN-name`:
 | `NN-name.mp4` (H.264, faststart), `NN-name.webm` (VP9) | The motion, 1200 × 960, 60 fps, no audio track, **≤ 1.5 MB each**. Its last frame equals the still. |
 
 Names: `01-best-take`, `02-delete-a-word`, `03-every-cut`, `04-mic-lined-up`.
+
+**As rendered (where the real app differs from the spec; the app wins):**
+- Picture 1: the real tooltip reads "Magic Cut: False start, redone in next line" (the app's own prefix included).
+- Picture 2: "um" sits 4 s from the end of the source, so the app clamps the timeline scroll and can't put it at
+  canvas x 520; the track card's crop follows "um" instead (its own pixels, not shifted).
+- Picture 3: the real run groups cuts 3–5 into one stop, so the counter goes "3–5 of 6" → "6 of 6", and after ✓ all
+  three get the green outline and badge. It's **two cards**, not one: in the app an empty 40 pt row sits between the
+  review bar and the timeline. The filter segment is cropped off the bar's left (as allowed), and the bar card runs on
+  to the canvas edge in the bar's own fill. At 0 ms the app's real "Restore ⌫" hint shows over the selected cut.
+- Picture 4: not rendered. There is no real separate mic recording to show, and this spec rules out faking one.
 
 On the page: `<video muted playsinline preload="none" poster="NN-name.webp">` with the still as poster; the
 `<picture>` fallback is the still. Each has the alt text given below (the motion is decorative to a screen reader;
