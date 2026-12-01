@@ -83,7 +83,9 @@ pub fn placed_in(spans: &[Span], window: Range<u64>) -> Vec<Placed> {
         let end = at + frames(x) as u64;
         let (from, to) = (at.max(window.start), end.min(window.end));
         if from < to {
-            let s = x.s + secs(from - at);
+            // From the frame the pieces really start on (first_frame), not the cut's own second: up to half a
+            // frame (16.7 ms) apart, which put the playhead and the words that far off the sound at every cut.
+            let s = secs(first_frame(x) + (from - at));
             out.push(Placed { part: x.part, s, e: s + secs(to - from), at: secs(from - window.start) });
         }
         at = end;
@@ -290,6 +292,15 @@ mod tests {
         assert_eq!(p[0], Placed { part: 1, s: 0.0, e: 2.0, at: 0.0 });
         assert_eq!(p[1].at, 2.0);
         assert!((p[2].at - 2.5).abs() < 1e-9 && (p[2].e - (1.0 + 1.0 / 30.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_map_starts_a_span_on_the_frame_its_pieces_start_on() {
+        // A cut at 69.2246 s: the pieces start on source frame 2077 (69.2333 s); so must the map, or every word
+        // and the playhead after this cut sit 8.7 ms off what is heard.
+        let x = span(1, "/a.mov", 69.22455816959398, 80.0);
+        let p = placed(&[x.clone()]);
+        assert!((p[0].s - pieces(&x)[0].start as f64 / 30.0).abs() < 1e-9, "{:?}", p[0]);
     }
 
     #[test]

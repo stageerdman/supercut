@@ -19,10 +19,19 @@ pub fn decode(ffmpeg: &Path, input: &Path) -> Result<Vec<f32>, AppError> {
     decode_at(ffmpeg, input, RATE)
 }
 
-/// Mono f32 samples at `rate` Hz (the waveform uses a lower rate than speech).
+/// The decode's arguments after the input. Raw samples carry no timestamps, so a sound track that starts later than
+/// the picture (QuickTime / iPhone .MOV often has one) would be glued to 0 and the waveform and the words would come
+/// that much early against what the player plays. `aresample=async=1:first_pts=0` pads (or trims) the start to the
+/// file's own 0 and fills any hole with silence, as the player does. One sound track: the first.
+fn decode_args(rate: usize) -> Vec<String> {
+    let af = "aresample=async=1:first_pts=0";
+    ["-map", "0:a:0", "-vn", "-af", af, "-ac", "1", "-ar", &rate.to_string(), "-f", "f32le", "-"].map(String::from).to_vec()
+}
+
+/// Mono f32 samples at `rate` Hz (the waveform uses a lower rate than speech), sample 0 at the file's time 0.
 pub fn decode_at(ffmpeg: &Path, input: &Path, rate: usize) -> Result<Vec<f32>, AppError> {
     // A job: drains stdout and stderr together (a chatty stderr can't block the pipe), killed if the app quits.
-    let out = crate::jobs::output(Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"]).arg(input).args(["-vn", "-ac", "1", "-ar", &rate.to_string(), "-f", "f32le", "-"]))
+    let out = crate::jobs::output(Command::new(ffmpeg).args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"]).arg(input).args(decode_args(rate)))
         .map_err(|e| AppError::FfmpegStart { ffmpeg: ffmpeg.display().to_string(), why: e.to_string() })?;
     if !out.status.success() {
         // Bytes, not str: a non-UTF-8 or split multi-byte message must not crash us.
@@ -40,5 +49,42 @@ mod tests {
     fn a_missing_ffmpeg_is_named_in_the_error() {
         let err = decode(Path::new("/nope/ffmpeg"), Path::new("a.mp4")).unwrap_err();
         assert!(matches!(err, AppError::FfmpegStart { ref ffmpeg, .. } if ffmpeg == "/nope/ffmpeg"), "{err}");
+    }
+
+    /// Where the beep starts: the first sample above half the loudest, in seconds.
+    fn onset(s: &[f32], rate: usize) -> f64 {
+        let top = s.iter().fold(0f32, |m, x| m.max(x.abs()));
+        s.iter().position(|x| x.abs() > top / 2.0).unwrap() as f64 / rate as f64
+    }
+
+    /// The sync bug (updates/2026-12-01 SYNC DRIFT): a .mov whose sound starts 0.35 s after its picture. The player
+    /// hears the beep at 2.35 s; the old decode put it at 2.0 s, so the waveform and the words were 0.35 s early.
+    #[test]
+    fn a_sound_track_that_starts_late_keeps_its_place() {
+        let Some(ff) = crate::testkit::ffmpeg() else { return };
+        let dir = crate::testkit::temp_dir("late-audio");
+        let file = dir.join("late.mov");
+        let f = file.to_str().unwrap();
+        let beep = "aevalsrc='if(between(t,2,2.1),sin(2*PI*1000*t),0)':s=48000:d=6";
+        crate::testkit::ffmpeg_ok(&ff, &["-f", "lavfi", "-i", "color=c=gray:s=160x120:r=30:d=6", "-itsoffset", "0.35", "-f", "lavfi", "-i", beep,
+            "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-c:a", "aac", "-shortest", f]);
+        let s = decode_at(&ff, &file, 8_000).unwrap();
+        let at = onset(&s, 8_000);
+        assert!((at - 2.35).abs() < 0.01, "beep decoded at {at} s, the player plays it at 2.35 s");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_file_in_step_decodes_as_before() {
+        let Some(ff) = crate::testkit::ffmpeg() else { return };
+        let dir = crate::testkit::temp_dir("step-audio");
+        let file = dir.join("step.mov");
+        let beep = "aevalsrc='if(between(t,2,2.1),sin(2*PI*1000*t),0)':s=48000:d=6";
+        crate::testkit::ffmpeg_ok(&ff, &["-f", "lavfi", "-i", "color=c=gray:s=160x120:r=30:d=6", "-f", "lavfi", "-i", beep,
+            "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-c:a", "aac", "-shortest", file.to_str().unwrap()]);
+        let s = decode_at(&ff, &file, 8_000).unwrap();
+        assert!((onset(&s, 8_000) - 2.0).abs() < 0.005);
+        assert!((s.len() as f64 / 8_000.0 - 6.0).abs() < 0.05, "{} s", s.len() as f64 / 8_000.0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
