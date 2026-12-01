@@ -53,6 +53,7 @@ Living file. Every screen is checked against it. Source: `updates/2026-11-20 INI
 | A20 | Most speech the transcript misses is fillers and false starts, not real words (research Q1) | Tally every unheard bit on 3 real talks |
 | A21 | People cut unheard speech far more often than they write into it (Q2) | Count ⌫ vs writes on unheard bits |
 | A22 | People add a word by clicking a neighbour and retyping it with the new word (Q4) | Watch 3 users add a missed word |
+| A23 | Most edge drags want a word / cut / video boundary; free placement (⌥) is rare (`design/cut-snapping.md`) | Log drags released attached vs free |
 
 A10 still holds for *fixing text*; it doesn't hold for *dealing with unheard speech*, which we expect to be frequent.
 

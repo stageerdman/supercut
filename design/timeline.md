@@ -111,8 +111,9 @@ is loaded, and no cut block reaches it.
 ### Dragging an edge
 - **Live**: the cut grows or shrinks as you move; the transcript strikes/unstrikes words as you go; the player shows the
   frame at the edge; a chip above the edge says the cut's length, "2.4 s" (tabular digits).
-- **Snaps** within 8 pt to: word starts and ends, the playhead, the part's start and end. Hold ⌥ to move freely
-  (snapping comes back when ⌥ is released). No transcript yet → only playhead and ends.
+- **Snaps** within 8 pt to: word and pause starts and ends, other cuts' edges, the playhead, the part's start and
+  end, with a guide line and a trackpad tap. Hold ⌥ to move freely (snapping comes back when ⌥ is released). Full
+  rule: `design/cut-snapping.md`.
 - **Through the other edge**: the cut gets shorter; under a frame it's gone, the hatch fades out (120 ms).
 - **Into the next cut**: they join into one.
 - **A part's outer edge** with no cut there: dragging inward makes a cut from the start (or to the end). That's a trim.
@@ -135,7 +136,7 @@ already expects).
 |---|---|
 | Part just added | Flat 1 pt line mid-track on `raised`; the waveform draws in when it arrives (fade 120 ms). Everything else works |
 | Waveform failed | Flat line stays. No banner (if audio can't be read, transcription says so already) |
-| Transcribing | Fully editable; edges snap to playhead and ends only |
+| Transcribing | Fully editable; edges snap to cuts, playhead and ends (no words yet) |
 | No cuts | Waveform only |
 | Magic running | Fully editable. Results fade in (200 ms) as coral hatch |
 | A cut under ~6 pt at this zoom | Drawn at least 2 pt wide so it's never invisible; handles appear only when zoomed in enough for both (≥ 24 pt), the hint chip says "Zoom in to drag" on hover |
