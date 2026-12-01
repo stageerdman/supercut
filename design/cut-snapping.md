@@ -65,7 +65,7 @@ cut edge > part end > word > pause > playhead. The time used is the higher-ranke
 ## How a snap looks
 - **Guide line**: 1 pt `accent` at 70 % through the ruler, strip and track (not the notes lane), at the target's time,
   only while attached. It appears and disappears instantly (no fade: a fading line lies about where it is).
-- **The target, lit**: if the target is a word, that word's text on the strip goes `textPrimary` for the snap's
+- *(Cut in the build, phase 3: the guide alone carries it; see the roadmap's status.)* ~~**The target, lit**~~: if the target is a word, that word's text on the strip goes `textPrimary` for the snap's
   duration (it's already there, so no new shape). A cut edge target: that cut's edge line goes 2 pt. Part end,
   pause, playhead: the guide alone (they're already lines or blocks).
 - **Haptic** (trackpad): one `alignment` tap (`NSHapticFeedbackManager`) each time the edge *attaches to a new

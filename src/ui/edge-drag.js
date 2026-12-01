@@ -24,6 +24,7 @@ export function startEdgeDrag({ cuts, cut, part, side, lengths, targets = [], pp
   if (!base.includes(moving)) throw new RangeError('startEdgeDrag: that cut is not in this list');
   let t = moving[side];
   let live = cuts;
+  let held = null; // the target the edge is attached to (snap.js hold rule), null when free
 
   /** The moved cut in a list, by its moved edge (gone → undefined). */
   const find = (list) => cutsOf(list, part).find((c) => Math.abs(c[side] - t) < EPS) ??
@@ -32,13 +33,17 @@ export function startEdgeDrag({ cuts, cut, part, side, lengths, targets = [], pp
   return {
     get side() { return side; },
     get t() { return t; },
+    /** The target the edge is attached to now ({ t, kind, side, of }), or null. */
+    get target() { return held; },
     /** Move the edge to source time `to`; snaps unless `free`. Returns the live cut list. */
     move(to, free = false) {
-      t = snap(Math.min(lengths[part] ?? Infinity, Math.max(0, to)), targets, pps, { free }).t;
+      const r = snap(Math.min(lengths[part] ?? Infinity, Math.max(0, to)), targets, pps, { free, held });
+      t = r.t;
+      held = r.target;
       live = moveEdge(base, moving, side, t, lengths);
       return live;
     },
-    /** Nudge by `d` seconds (keyboard). */
+    /** Nudge by `d` seconds (keyboard): never snaps. */
     nudge(d) { return this.move(t + d, true); },
     /** The cut as it is now (for the length chip), or undefined when it closed. */
     get cut() { return find(live); },

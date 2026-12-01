@@ -14,9 +14,10 @@ import { pauses, pauseCut } from './pauses.js';
 import { pauseView, stripPainter } from './strip-view.js';
 import { startEdgeDrag } from './edge-drag.js';
 import { snap, snapTargets } from './snap.js';
+import { createSnapGuide } from './snap-guide.js';
 import { cutsOf } from './cuts.js';
 import { toggleSelection, wordSelection } from './selection.js';
-import { setBit } from './bit.js';
+import { setBit, FRAME } from './bit.js';
 
 const SLOT = 120; // the add-slot's width
 const DRAG_PT = 4; // a press that moves less is a click
@@ -72,6 +73,7 @@ export function createTimeline(root, o) {
   tip.style.cssText += 'border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-top:9px solid var(--color-accent)';
   head.append(tip);
   content.append(canvas, sel, chip, head);
+  const guide = createSnapGuide(content, { top: RULER.top, height: TRACK.top + TRACK.h - RULER.top });
   root.replaceChildren(content);
   const peek = createPeek(content, { bottom: NOTES.top - 4 });
   const ruler = document.createElement('canvas').getContext?.('2d'); // measures note labels
@@ -363,18 +365,68 @@ export function createTimeline(root, o) {
   };
   const playheadIn = (i) => (o.playhead().i === i ? o.playhead().t : null);
 
+  /** What a dragged end in part i attaches to (design/cut-snapping.md, Targets); `except` the moving cut. */
+  const targetsFor = (i, except) => {
+    const box = boxes[i];
+    return snapTargets(box.id, {
+      words: o.words(box.id), pauses: pausesOf(i), cuts: o.cuts(), len: box.len, playhead: playheadIn(i), except,
+    });
+  };
+
+  /** The guide on the attached target (part i), or gone when free / unattached. */
+  const showGuide = (i, target) => (target ? guide.show(xAt(boxes, i, target.t)) : guide.hide());
+
   /** An edge drag (pointer) or nudge (keys) on the edge element `edge`. */
   function edgeGesture(edge) {
     const i = +edge.closest('[data-layer]').dataset.layer;
     const cutEl = edge.closest('[data-cut]');
     const list = o.cuts(), box = boxes[i];
+    const cut = cutEl ? list[+cutEl.dataset.cut] : undefined;
     const d = startEdgeDrag({
-      cuts: list, cut: cutEl ? list[+cutEl.dataset.cut] : undefined, part: box.id, side: edge.dataset.edge,
+      cuts: list, cut, part: box.id, side: edge.dataset.edge,
       lengths: { ...o.lengths(), [box.id]: o.lengths()[box.id] ?? box.len },
-      targets: snapTargets(box.id, { words: o.words(box.id), len: box.len, playhead: playheadIn(i) }), pps,
+      targets: targetsFor(i, cut), pps,
     });
     return { i, d };
   }
+
+  /** One step of a drag at content x `x`, with ⌥ `free`. Also re-run when ⌥ goes down or up mid-drag. */
+  function dragTo(x, free) {
+    drag.x = x;
+    drag.free = free;
+    if (drag.kind === 'edge') {
+      const { i, d } = drag;
+      o.onLive(d.move(timeAt(boxes, x, i).t, free));
+      o.onSeek(i, d.t); // the player shows the frame at the edge
+      const c = d.cut;
+      showChip(xAt(boxes, i, d.t), c ? secs(c) : '0.0 s');
+      showGuide(i, d.target);
+    } else if (drag.kind === 'scrub') {
+      const { i, t } = timeAt(boxes, x);
+      o.onSeek(i, t);
+    } else if (drag.sel || Math.abs(x - drag.x0) >= DRAG_PT) {
+      const { i, t0 } = drag, box = boxes[i];
+      if (!drag.sel) { // the anchor snaps once, at press, unless ⌥ was held at the press
+        drag.sel = true;
+        drag.targets = targetsFor(i);
+        drag.a = drag.free0 ? t0 : snap(t0, drag.targets, pps).t;
+      }
+      const t = Math.min(box.len, Math.max(0, timeAt(boxes, x, i).t));
+      const r = snap(t, drag.targets, pps, { free, held: drag.held });
+      drag.held = r.target;
+      showGuide(i, r.target);
+      setSelection({ part: box.id, s: Math.min(drag.a, r.t), e: Math.max(drag.a, r.t) });
+    }
+  }
+
+  // ⌥ pressed or let go mid-drag: switch at once, at the last pointer position (no wiggle needed).
+  const onAlt = (e) => {
+    if (e.key !== 'Alt' || !drag || drag.x == null || drag.kind === 'note' || drag.kind === 'scrub') return;
+    if (drag.kind === 'press' && !drag.sel) return;
+    dragTo(drag.x, e.type === 'keydown');
+  };
+  globalThis.document?.addEventListener?.('keydown', onAlt);
+  globalThis.document?.addEventListener?.('keyup', onAlt);
 
   content.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.target.closest('button') || !boxes.length) return;
@@ -410,34 +462,20 @@ export function createTimeline(root, o) {
       const { i, t } = timeAt(boxes, x);
       drag = { kind: 'press', x0: x, i, t0: t, cut: null };
     }
+    drag.free0 = !!e.altKey; // ⌥ at the press frees a drawn selection's anchor too
     content.setPointerCapture?.(e.pointerId);
     e.preventDefault();
   });
 
   content.addEventListener('pointermove', (e) => {
     if (!drag || drag.kind === 'note') return;
-    const { x } = local(e);
-    if (drag.kind === 'edge') {
-      const { i, d } = drag;
-      o.onLive(d.move(timeAt(boxes, x, i).t, e.altKey));
-      o.onSeek(i, d.t); // the player shows the frame at the edge
-      const c = d.cut;
-      showChip(xAt(boxes, i, d.t), c ? secs(c) : '0.0 s');
-    } else if (drag.kind === 'scrub') {
-      const { i, t } = timeAt(boxes, x);
-      o.onSeek(i, t);
-    } else if (drag.sel || Math.abs(x - drag.x0) >= DRAG_PT) {
-      drag.sel = true;
-      const { i, t0 } = drag, box = boxes[i];
-      const targets = snapTargets(box.id, { words: o.words(box.id), len: box.len, playhead: playheadIn(i) });
-      const a = snap(t0, targets, pps).t, b = snap(timeAt(boxes, x, i).t, targets, pps).t;
-      setSelection({ part: box.id, s: Math.min(a, b), e: Math.max(a, b) });
-    }
+    dragTo(local(e).x, !!e.altKey);
   });
 
   const release = () => {
     const g = drag;
     drag = null;
+    guide.hide();
     if (!g) return;
     if (g.kind === 'note') {
       if (g.cluster) openCluster(g.cluster.split(' '));
@@ -515,7 +553,8 @@ export function createTimeline(root, o) {
     e.preventDefault();
     e.stopPropagation(); // not the playhead's ← →
     if (!nudge) { nudge = edgeGesture(edge); o.onDragStart(); }
-    o.onLive(nudge.d.nudge((e.key === 'ArrowLeft' ? -1 : 1) * bitFor(pps)));
+    const step = e.altKey ? FRAME : bitFor(pps); // ⌥: one frame, the finest step that changes a cut
+    o.onLive(nudge.d.nudge((e.key === 'ArrowLeft' ? -1 : 1) * step));
     o.onSeek(nudge.i, nudge.d.t);
   });
 

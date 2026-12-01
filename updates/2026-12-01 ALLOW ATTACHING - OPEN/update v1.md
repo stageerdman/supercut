@@ -69,7 +69,15 @@ moving, and a one-frame keyboard step.
   Callers (`edge-drag.js`, `timeline.js`) use the new shape but still pass only words, ends and playhead, and keep
   no `held`: no visible change. Clamp now comes before snap, so an edge dragged off the part attaches to its end.
   Phase 2 passes `cuts` (with `except`), `pauses`, and keeps `held`.
-- [ ] Phase 2 — edges and selections.
-- [ ] Phase 3 — showing it.
-- [ ] Phase 4 — the tap.
+- [x] Phase 2 — edges and selections — Jony. `edge-drag.js` keeps `held` and exposes `target`; `timeline.js`
+  `targetsFor(i, except)` passes words, pauses, all cuts (minus the moving one), the part's ends and the playhead.
+  One `dragTo(x, free)` serves pointer moves and ⌥ keydown/keyup (re-run at the last x). A drawn selection snaps its
+  anchor once (on the first move past 4 pt; ⌥ at the press frees it) and its moving end live with `held`.
+  ⌥←/⌥→ on a focused edge = `FRAME`. Tests: `test/timeline-snap.test.mjs` (fake DOM).
+- [x] Phase 3 — showing it (guide only) — Jony. `src/ui/snap-guide.js`: one line, ruler top → track bottom, 1 pt
+  accent 70 % (2 pt 100 % with Increase Contrast), on the target's x only while attached; hidden on ⌥, on release
+  and for nudges. **Deleted:** the lit word and the thicker cut edge — the guide already sits on the target, words
+  are drawn at 90 % so lighting them barely reads, and it would need a canvas repaint path per move. **Deferred:**
+  `aria-valuetext` naming the target — keyboard nudges never snap, so a screen reader never hears an attach today.
+- [ ] Phase 4 — the tap (not in this release).
 - [ ] Phase 5 — real video, install.
