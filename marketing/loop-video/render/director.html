@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- The film's stage: the real app (src/index.html) in an iframe, framed like a window on black. frames.mjs calls
+     window.paint(spec) once per frame: camera, pointer, tooltip, supers, captions and the footage layer. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+  body { font-family: -apple-system, "SF Pro Display", "Inter", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #win { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; transform-origin: 0 0;
+         border-radius: 10px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.08); }
+  #app { position: absolute; inset: 0; width: 1440px; height: 900px; border: 0; }
+  #ptr { position: absolute; left: 0; top: 0; width: 22px; height: 33px; transform-origin: 0 0; pointer-events: none; display: none; }
+  #tip { position: absolute; display: none; padding: 4px 8px; font-size: 12px; color: #e8e8ea; background: #2a2b30;
+         border: 1px solid rgba(255,255,255,.14); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.45); white-space: nowrap;
+         font-family: -apple-system, system-ui, sans-serif; }
+  #foot { position: absolute; inset: 0; background: #1c2027; display: none; }
+  #foot .draft { position: absolute; left: 0; right: 0; top: 47%; text-align: center; color: #5d6370; font-size: 26px; letter-spacing: .02em; }
+  #cap { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; display: none; }
+  #cap span { display: inline-block; max-width: 1400px; padding: 8px 18px; font-size: 40px; font-weight: 600; color: #fff;
+              background: rgba(0,0,0,.55); border-radius: 10px; line-height: 1.3; }
+  #sup { position: absolute; left: 0; right: 0; bottom: 64px; text-align: center; display: none; }
+  #sup span { font-size: 64px; font-weight: 700; color: #F2F2F3; letter-spacing: -.01em;
+              text-shadow: 0 2px 24px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.8); padding: 6px 26px; border-radius: 14px; background: rgba(10,10,12,.62); }
+  #end { position: absolute; left: 96px; bottom: 210px; display: none; }
+  #end .mark { font-size: 64px; font-weight: 700; color: #F2F2F3; letter-spacing: -.01em; }
+  #end .mark b { color: #FF6A3D; font-weight: 700; }
+  #end .line { margin-top: 6px; font-size: 32px; font-weight: 500; color: #c9cbd1; }
+</style>
+</head>
+<body>
+  <div id="win">
+    <iframe id="app" src="/src/index.html"></iframe>
+    <svg id="ptr" viewBox="0 0 22 33"><path d="M2 2 L2 26 L8 20.5 L12 30 L16 28.3 L12 19 L20 19 Z" fill="#000" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <div id="tip"></div>
+  </div>
+  <div id="foot"><div class="draft">DRAFT · footage pending</div></div>
+  <div id="cap"><span></span></div>
+  <div id="sup"><span></span></div>
+  <div id="end"><div class="mark"><b>✦</b> Magic Cut</div><div class="line">Record messy. Post clean.</div></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const show = (el, on) => { el.style.display = on ? '' : 'none'; };
+  // spec: { cam: {k, tx, ty}, radius, ptr: {x, y, down, scale} | null, tip: {x, y, text} | null,
+  //         foot: opacity 0..1, foot draft label, cap: text | null, sup: text | null, end: bool }
+  window.paint = (s) => {
+    const win = $('win');
+    win.style.transform = `matrix(${s.cam.k},0,0,${s.cam.k},${s.cam.tx},${s.cam.ty})`;
+    win.style.borderRadius = `${s.radius ?? 10}px`;
+    show($('ptr'), !!s.ptr);
+    if (s.ptr) $('ptr').style.transform = `translate(${s.ptr.x - 2}px,${s.ptr.y - 2}px) scale(${s.ptr.scale * (s.ptr.down ? 0.88 : 1)})`;
+    show($('tip'), !!s.tip);
+    if (s.tip) Object.assign($('tip').style, { left: `${s.tip.x}px`, top: `${s.tip.y}px`, transform: `scale(${s.tip.scale})`, transformOrigin: '0 0' }), ($('tip').textContent = s.tip.text);
+    show($('foot'), s.foot > 0);
+    $('foot').style.opacity = s.foot;
+    $('foot').querySelector('.draft').style.opacity = s.footLabel ? 1 : 0;
+    show($('cap'), !!s.cap);
+    if (s.cap) $('cap').firstElementChild.textContent = s.cap;
+    show($('sup'), !!s.sup);
+    if (s.sup) $('sup').firstElementChild.textContent = s.sup;
+    show($('end'), !!s.end);
+  };
+</script>
+</body>
+</html>
