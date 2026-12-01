@@ -5,6 +5,8 @@
 .secrets/
 !.env.example
 node_modules/
+# Wrangler's local cache (Cloudflare Pages deploys).
+.wrangler/
 # The downloaded speech model and sample recordings; src-tauri/models/ (Silero, 2 MB) is committed.
 /models/
 src/app.css
