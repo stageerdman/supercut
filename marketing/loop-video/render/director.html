@@ -58,7 +58,8 @@
     if (s.cap) $('cap').firstElementChild.textContent = s.cap;
     show($('sup'), !!s.sup);
     if (s.sup) $('sup').firstElementChild.textContent = s.sup;
-    Object.assign($('sup').style, s.supTop ? { top: '56px', bottom: 'auto' } : { top: 'auto', bottom: '64px' });
+    Object.assign($('sup').style, s.supTop ? { top: `${s.supY ?? 56}px`, bottom: 'auto' } : { top: 'auto', bottom: '64px' });
+    $('sup').style.transform = s.supX ? `translateX(${s.supX - 960}px)` : ''; // supX: the super's centre on screen
     show($('end'), !!s.end);
   };
 </script>

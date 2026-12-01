@@ -42,6 +42,8 @@ if (overlays) {
 const app = page.frame({ url: /\/src\/index\.html/ }) ?? (await (await page.$('#app')).contentFrame());
 await app.waitForSelector('[data-card="demo"]');
 await app.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}' });
+// The transcript divider (z-10, later in the DOM) paints its hairline over the export popover (also z-10): lift the popover.
+await app.addStyleTag({ content: '#export-popup{z-index:20}' });
 
 // ---- helpers in the app ----
 const rect = (sel) => app.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height, left: r.x, top: r.y }; }, sel);
@@ -83,7 +85,7 @@ async function point(p) {
   let r;
   if (p === 'w5' || p === 'w5+') {
     const w = await rect('#w-1-5');
-    r = p === 'w5' ? { x: w.x - 2, y: w.y + 2 } : { x: w.x + 70, y: w.y + 90 };
+    r = p === 'w5' ? { x: w.x, y: w.y + w.h / 2 + 1 } : { x: w.x + 70, y: w.y + 90 };
   } else r = await rect(p);
   resolved.set(p, r);
   return r;
@@ -199,7 +201,7 @@ for (let f = first; f < last; f++) {
     tip = { x: 1134, y: w.top - 25, text: title, scale: 1 };
   }
   const su = SUPERS.find((s) => t >= s.from && t < s.to);
-  await page.evaluate((s) => window.paint(s), { cam: camOf(cam), radius: 10, ptr, tip, foot: 0, cap: null, sup: su?.text ?? null, supTop: !!su?.top, end: false });
+  await page.evaluate((s) => window.paint(s), { cam: camOf(cam), radius: 10, ptr, tip, foot: 0, cap: null, sup: su?.text ?? null, supTop: !!su?.top, supX: su?.x ?? null, supY: su?.y ?? null, end: false });
   const path = ats ? here(`work/stills/at_${t.toFixed(2)}.png`) : here(`work/frames/app_${String(f - first).padStart(5, '0')}.png`);
   await page.screenshot({ path });
   if (!ats && (f - first) % 60 === 0) console.log('frame', f - first, 't', t.toFixed(2));

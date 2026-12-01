@@ -39,7 +39,7 @@ export const SHOTS = [
   { at: APP_FROM, cam: { k: 1.04, cx: 720, cy: 450 } }, // 2 wide
   { at: 4.7, cam: { k: 2.5, cx: 1096, cy: 170 } }, // 3 the press
   { at: 5.9, cam: { k: 1.3, cx: 717, cy: 455 } }, // 4 the moment
-  { at: 8.9, cam: { k: 3.4, cx: 1270, cy: 168 } }, // 5 the best take
+  { at: 8.9, cam: { k: 3.1, cx: 1262, cy: 186 } }, // 5 the best take (last line clears the super)
   { at: 10.5, cam: { k: 1.0, cx: 720, cy: 490 } }, // 6 you check it
   { at: 13.1, cam: { k: 2.2, cx: 1100, cy: 200 } }, // 7 export
   { at: CLEAN_AT, cam: null }, // 8 out of the app (camera move, frames.mjs)
@@ -48,7 +48,7 @@ export const SHOTS = [
 export const EV = { magic: 5.5, done: 6.05, cascadeStep: 0.1, countTo: 7.2, review: 10.9, checks: [11.6, 12.5], exportBtn: 13.45, exportGo: 13.8, progress: [13.85, 14.1], exported: 14.12 };
 
 export const SUPERS = [
-  { from: 6.4, to: 8.8, text: 'Every stumble, cut.', top: true },
+  { from: 6.4, to: 8.8, text: 'Every stumble, cut.', top: true, x: 430, y: 36 }, // on the dark wall, left of the head
   { from: 9.0, to: 10.4, text: 'Your best take, kept.' },
   { from: 10.8, to: 13.0, text: 'Every cut, your call.' },
 ];

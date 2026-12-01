@@ -51,3 +51,7 @@ Copy `raw.words.json` to `data/words.json` and `raw.run1.json` / `.md` to `data/
   which no one would post.
 - Magic kept "The trick is no, okay": the film shows what the real run cut, as the storyboard asks.
 - The counter reads "1–2 of 6" (the real run has 6 cuts; the first two are reviewed together).
+- Shot 7: frames.mjs lifts the export popover to z-index 20. In the app the popover and the transcript divider are
+  both z-10 and the divider comes later in the DOM, so its 1 px hairline draws across the popover (an app bug).
+- Supers take an optional `x` (centre on screen) and `y` (top, with `top: true`) in film.mjs; shot 4's sits on the
+  dark wall left of the speaker's head.
