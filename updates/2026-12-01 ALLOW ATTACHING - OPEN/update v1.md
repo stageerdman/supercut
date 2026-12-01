@@ -79,5 +79,7 @@ moving, and a one-frame keyboard step.
   and for nudges. **Deleted:** the lit word and the thicker cut edge — the guide already sits on the target, words
   are drawn at 90 % so lighting them barely reads, and it would need a canvas repaint path per move. **Deferred:**
   `aria-valuetext` naming the target — keyboard nudges never snap, so a screen reader never hears an attach today.
+- [x] Released as **0.1.16** (live update site; `/Applications/Magic Cut.app` installed from commit 34fa33b).
+  Full `npm test` green before release: 523 UI, 306 Rust (4 ignored); cut playback skip and sync suites unchanged.
 - [ ] Phase 4 — the tap (not in this release).
 - [ ] Phase 5 — real video, install.
