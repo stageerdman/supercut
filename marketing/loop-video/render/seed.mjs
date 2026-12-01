@@ -62,7 +62,8 @@ export function bridgeScript(seed, { video }) {
     get_tighten: () => null,
     token_usage: () => null,
     auto_cut: () => new Promise((ok) => { window.__magicDone = () => ok({ cuts: seed.cuts.map(({ from, to, line, ...c }) => c), notes: seed.notes, run: null }); }),
-    export_target: () => ({ folder: '/Users/demo/Movies', folderName: 'Movies', name: 'Evening video.mp4', free: 0 }),
+    // As Rust answers for raw.mov (1708 x 1106, 30 fps); free 0 = unknown, so the UI skips the space check.
+    export_target: () => ({ folder: '/Users/demo/Movies', folderName: 'Movies', name: 'Evening video.mp4', free: 0, width: 1708, height: 1106, fps: 30 }),
     export_video: () => new Promise((ok) => { window.__exportDone = () => ok({ file: '/Users/demo/Movies/Evening video.mp4', seconds: window.__cleanSeconds || 0 }); }),
   };
   window.__TAURI__ = {
