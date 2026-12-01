@@ -29,13 +29,14 @@ it here.
 
 ### The card (the cropped app)
 - The app region is shown at scale **k** (app points → canvas px), clipped to a rounded rectangle: the **card**.
-- **The card starts at (96, 96) and bleeds off the right and bottom edges.** Visible corner: top-left only,
+- **The card starts at x = 96 and bleeds off the right edge.** It is as tall as its content (given per picture),
+  **centred vertically** on the canvas: top y = (960 − height) / 2, rounded. Visible corners: both left ones,
   **radius 24 px**; corners at the canvas edge are square. The bleed says "this is part of a bigger app" without
-  showing the app. Same position in all four.
+  showing the app. Same x, same corners in all four.
 - **Edge:** 1 px hairline, white 8 % (`hairline`), inside the card. `#0E0F11` on `#000` is too close to see an edge
   without it. **Shadow:** `0 24px 64px rgba(0,0,0,.55)`: the window shadow, felt rather than seen on black.
-- Picture 2 and 4 stack two cards: both start at x = 96, both bleed right, **24 px** apart vertically; the lower one
-  bleeds off the bottom, the upper one has both left corners rounded.
+- Picture 2 and 4 stack two cards: both start at x = 96, both bleed right, **24 px** apart vertically; the stack (plus
+  picture 4's status line) is what gets centred.
 - Inside the card: only the app's own pixels (and, where listed, one staged overlay). No labels, arrows, circles,
   glows, gradients or highlights added on top.
 
@@ -101,9 +102,10 @@ The real data: `render/data/words.json` (Parakeet's words for `raw.mov`) and `re
 
 **Crop.** The transcript panel's text column only (no panel header, no search, no scrollbar), **k = 2.6**, panel
 width 320 pt → the text column is about 288 pt → 750 px on canvas. The card's left padding is the panel's own 16 pt
-(42 px). The card shows **exactly three transcript lines**, starting with the line that holds "So test."; the canvas's
-bottom edge falls in the gap under line 3, so line 4 (which holds the struck "evening.") is never in frame. If the
-panel wraps differently, choose the panel width (300–340 pt) that ends line 3 before "evening.".
+(42 px). The card shows **exactly three transcript lines**, starting with the line that holds "So test."; its bottom
+edge falls 16 pt under line 3, so line 4 (which holds the struck "evening.") is never in frame. Top padding 40 pt, so
+the tooltip sits inside the card. Height ≈ (40 + 3 × 22.5 + 16) × 2.6 ≈ 320 px. If the panel wraps differently,
+choose the panel width (300–340 pt) that ends line 3 before "evening.".
 
 Expected wrap at 320 pt (the app decides; confirm on render):
 ```
@@ -144,7 +146,8 @@ right above its sound).
 - **Top card: one transcript line,** the line holding "And then I um I let it cut.", **k = 2.6**, the line plus
   12 pt above and below (one line, no neighbours). Card height ≈ (15 × 1.5 + 24) × 2.6 ≈ 120 px.
 - **Bottom card: the timeline track under it,** **k = 2.6** vertically (track 72 pt → 187 px, plus the time ruler
-  above it, so the card is about 250 px tall), zoomed horizontally so **1 s = 240 px**. It shows about 4.3 s, around
+  above it, so the card is about 250 px tall; the stack ≈ 120 + 24 + 250 = 394 px), zoomed horizontally so
+  **1 s = 240 px**. It shows about 4.3 s, around
   "um" (39.3–39.7 s).
 - **Alignment:** the bottom card is shifted horizontally so the centre of the word "um" in the top card and the centre
   of "um"'s span on the timeline share one x, **x = 520**. This is the picture's whole point; check it on the frame.
@@ -156,15 +159,14 @@ right above its sound).
   wide as the app makes it, never drawn by hand. The waveform under it still shows (the hatch is over it).
 - No selection, no key cap left: the word is simply gone.
 
-**Motion, 3.2 s.**
+**Motion, 3.0 s.**
 | t (ms) | What |
 |---|---|
 | 0–500 | Still: the line unstruck, the track with no cut. |
-| 500–620 | "um" selected: the app's selection highlight (accent at the app's own selection opacity), 120 ms. |
-| 900–1020 | **⌫ key cap** fades in (staged overlay): 96 × 96 px, radius 18, `raised` `#212328`, 1 px hairline, glyph "⌫" 44 px `text`, centred 24 px right of "um"'s right edge, vertically on the line. |
-| 1100 | The press: the key cap darkens to `surface` for 120 ms. On the same frame, in the app (real Delete): the selection clears, "um" strikes grey, the hatch lands on the timeline (120 ms fade, the app's own). |
-| 1220–1400 | Key cap fades out (180 ms). |
-| 1400–3200 | Hold the hero frame. |
+| 500–620 | "um" selected (the app's selection highlight, accent at the app's own selection opacity) and, together, the **⌫ key cap** fades in (staged overlay): 96 × 96 px, radius 18, `raised` `#212328`, 1 px hairline, glyph "⌫" 44 px `text`, centred 24 px right of "um"'s right edge, vertically on the line. One beat: "this word, this key". |
+| 900 | The press: the key cap darkens to `surface` for 120 ms. On the same frame, in the app (real Delete): the selection clears, "um" strikes grey, the hatch lands on the timeline (120 ms fade, the app's own). |
+| 1020–1200 | Key cap fades out (180 ms). |
+| 1200–3000 | Hold the hero frame. |
 
 **Alt:** "The word "um" is deleted from the line "And then I um I let it cut." and, at the same moment, the same
 spot on the video's timeline below is cut out."
@@ -182,30 +184,39 @@ turn green.
 from ‹ to the counter); transcript panel open as usual (out of frame). Review running, filter **All**, stops
 "1–2 of 6" already approved (Y pressed on them in the real app before the shot starts).
 
-**Crop:** one card, **k = 2.8**, from top to bottom: the player's **bottom 60 pt** (the speaker's chest and the
-bottom of the frame: the player is there, the face isn't the story), the review bar, the timeline (ruler + track).
-Horizontally the card's left edge is the bar's left edge minus 0 pt; the bar's right end (the counter) must be inside
-the canvas with ≥ 48 px to spare. If it isn't at 800 pt, crop the filter segment off the left instead of shrinking k.
+**Crop:** one card, **k = 2.8**: the review bar and the timeline (ruler + track), 12 pt of air above the bar, the
+track's bottom edge + 12 pt below (≈ 160 pt → 450 px tall, as the app measures it). **No player.** A 168 px strip of the speaker's chest can't show a jump cut to a
+muted stranger; the bar and the green badge tell the story without it. Horizontally the card's left edge is the
+bar's left edge; the bar's right end (the counter) must be inside the canvas with ≥ 48 px to spare. If it isn't at
+800 pt, crop the filter segment off the left instead of shrinking k.
+
+**The timeline view is pinned (staged: view only).** In the real app every new stop re-frames the timeline so its
+stretch fills 80 % of the width (`design/cut-review.md`); after ✓ that would zoom onto cuts 4–5 and could push cut 3,
+the one just approved, out of frame. So for this shot the render turns off review framing and sets the view by hand,
+the same before and after (no camera move, as in A):
+- **Zoom: 1 s = 150 canvas px** (53.6 pt/s in the app: above fit, under `MAX_PPS` 300).
+- **Scroll: 28.6 s at canvas x = 144** (48 px inside the card's left edge).
+- That puts cut 3 (29.10–31.74 s) at x ≈ 218–614, its ✓ badge at its top-right near x ≈ 600, and the next stop,
+  cuts 4–5 (33.69–35.03 s), at x ≈ 907–1109: both whole, 91 px clear of the right edge.
+- **Playback held (staged: timing only).** The app starts the next clip at once; the render pauses it on arrival so
+  the playhead rests at the next stop's start, in frame, and the video's last frame equals the still.
 
 **Hero frame.**
-- Bar: ‹ ▶ ✓ ›, the counter on the next stop (the app's text; expected "4–5 of 6" or "4 of 6").
-- Timeline: framed on the next cut (the app's own 200 ms framing). Behind it, to the left: cut 3 ("Long pause",
-  29.1–31.7 s) with coral hatch, **green outline and ✓ badge**. If the app's framing puts cuts 1–2 in view, theirs
-  show green too: "green checks line the cuts behind".
-- The playhead (coral) where the app leaves it. Coral count: playhead, hatches, ✓ button = three. Hold to that.
+- Bar: ‹ ▶ ✓ ›, the counter on the next stop (the app's text; expected "4–5 of 6").
+- Timeline: cut 3 ("Long pause") with coral hatch, **green outline and ✓ badge**; to its right, cuts 4–5, coral,
+  not yet decided, with the app's selected-cut ring (the next stop).
+- The playhead (coral) at the next stop. Coral count: playhead, hatches, ✓ button = three. Hold to that.
 
-**Motion, 4.0 s.** Real review, real playback; only the press is timed by us.
+**Motion, 3.0 s.** Real review; only the press and the held playback are timed by us.
 | t (ms) | What |
 |---|---|
-| 0–500 | Still on stop "3 of 6": the timeline framed on cut 3, no green on it yet; cuts 1–2 green if in view. |
-| 500–1900 | ▶: the app plays the join (the player shows the real jump cut; the playhead crosses cut 3). |
-| 2000–2120 | ✓ pressed (Y): the button's own pressed state, 120 ms. No pointer: the press shows on the button. |
-| 2120 | Cut 3 gains the green outline and ✓ badge (the app's 120 ms); the counter changes. |
-| 2120–2320 | The timeline frames the next cut (the app's 200 ms). |
-| 2320–4000 | Hold the hero frame. The player plays on into the next clip if that is what the app does; otherwise still. |
+| 0–500 | Still on stop "3 of 6": cut 3 ringed, no green on it yet. |
+| 1000–1120 | ✓ pressed (Y): the button's own pressed state, 120 ms. No pointer: the press shows on the button. |
+| 1120 | Cut 3 gains the green outline and ✓ badge (the app's 120 ms); the counter changes; the ring and playhead move to cuts 4–5. |
+| 1240–3000 | Hold the hero frame. |
 
 **Alt:** "Reviewing cuts: the check button is pressed, the cut on the timeline is marked approved with a green
-check, and the review moves to the next cut."
+check, and the review moves on to the next cut beside it."
 
 ### 4 · Your mic, lined up — `04-mic-lined-up`
 
@@ -233,21 +244,24 @@ speech in both, chosen with clear word peaks (around "So today I wanna show you"
 - Deleted from the brief: the mouth inset. At 600 px it's a few blurry pixels next to two waveforms; the words beside
   the picture say "watch the lips".
 
-**Hero frame.** One card left, in the top position: the bright mic waveform, aligned, labelled with the mic file's
-name, the status line under it. (The track now plays the mic: the app's real end state.)
+Stack height ≈ 200 + 24 + 200 + 24 + 50 (status line) ≈ 500 px, centred.
 
-**Motion, 4.0 s.**
+**Hero frame: the sync itself.** Both cards, peaks aligned; a **1 px vertical hairline, white 24 %** (staged overlay,
+the picture's one mark) runs through one clear pair of matching peaks, from the top of the camera waveform to the
+bottom of the mic waveform, across the gap; **"Mic audio lined up"** under the stack. The still alone (and Reduce
+Motion) shows "these two now match", which is the claim.
+
+**Motion, 3.0 s.**
 | t (ms) | What |
 |---|---|
-| 0–500 | Still: both cards, the mic waveform offset. No status line. |
+| 0–500 | Still: both cards, the mic waveform offset. No hairline, no status line. |
 | 500–700 | The mic waveform slides into line (200 ms ease-in-out, no overshoot). |
-| 700–1300 | A 1 px vertical hairline, white 24 %, joins one clear pair of matching peaks across both cards (fade in 120 ms, out 120 ms at 1180). |
-| 1400–1600 | The camera card fades out (200 ms); the mic card moves up into its place (200 ms ease-in-out, same time). |
-| 1600–1720 | The status line fades in (120 ms). |
-| 1720–4000 | Hold the hero frame. |
+| 700–820 | The hairline fades in (120 ms) and stays. |
+| 820–940 | The status line fades in (120 ms). |
+| 940–3000 | Hold the hero frame. |
 
-**Alt:** "Two sound waveforms, the camera's thin and noisy, the mic's full and clean, slide into line by themselves;
-the mic's sound replaces the camera's, and the app says: Mic audio lined up."
+**Alt:** "Two sound waveforms of the same speech, the camera's thin and noisy, the mic's full and clean, slide into
+line by themselves, peak on peak, and the app says: Mic audio lined up."
 
 ---
 
@@ -261,8 +275,11 @@ the mic's sound replaces the camera's, and the app says: Mic audio lined up."
 | Coral hatch "turns to" a green check (pic 3) | Hatch stays, green outline + ✓ badge appear | That's how the app marks approved. |
 | Mic waveform coral (pic 4) | Bright `text`; camera grey | Coral means cut on this page. |
 | Mouth inset (pic 4) | Removed | Unreadable at 600 px; the text says "watch the lips". |
+| Player plays the join, then ✓ (pic 3) | No player; ✓ at 1 s | A chest strip can't show a jump cut on mute; the press and the badge are the story. |
+| App re-frames each stop (pic 3) | View pinned, 1 s = 150 px | Keeps the approved cut and the next one in the same still. |
+| Mic card replaces the camera card (pic 4) | Both cards stay, a hairline on the matched peaks | The still must show the sync; one waveform alone shows nothing. |
 | Muted loops | Play once on scroll-in, rest on the hero frame | A loop jumps from fixed back to broken every few seconds, and pulls the eye off the text. |
-| — | Fixed 1200 × 960 canvas, card at (96, 96) bleeding right and bottom, k by legibility | One set, not four pictures; story words ≥ 36 px so they read on a phone. |
+| — | Fixed 1200 × 960 canvas, card at x = 96 centred vertically, bleeding right, k by legibility | One set, not four pictures; story words ≥ 36 px so they read on a phone. |
 
 ## D. Check before it ships
 - Each still at **375 px** wide on a phone: the story words read without zooming (the struck take, "um", the green
@@ -270,6 +287,9 @@ the mic's sound replaces the camera's, and the app says: Mic audio lined up."
 - **5-second test,** muted, a stranger, the still only: they can say what each picture shows in their own words
   ("it crossed out the first try", "deleting the word cut the video", "I approve each cut", "it synced the mic").
 - Every visible word appears in the real app's render of this run. Coral appears in at most three places per frame.
+- **Picture 3's still:** cut 3's green outline and its whole ✓ badge, and all of cuts 4–5, are inside the canvas,
+  each ≥ 48 px from the right edge; the counter reads the next stop.
+- **Picture 4's still:** both waveforms and the hairline are in it; the hairline crosses a matching peak in each.
 - The four stills side by side on one sheet (`render/sheet.mjs`): same card position, same corner, same edge, same
   black. Nothing jumps between them.
 - Each video ≤ 1.5 MB, ends on a frame identical to its still, plays once, and Reduce Motion shows the still.
