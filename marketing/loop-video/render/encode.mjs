@@ -13,7 +13,7 @@ import { FPS, spans, RAW_IN, RAW_OUT, APP_FROM, APP_TO, CLEAN_AT, END, CAPTIONS,
 
 const here = (p) => new URL(p, import.meta.url).pathname;
 const RAW = here('../footage/raw.mov');
-const AUDIO = '0:1';
+const AUDIO = '1'; // the raw take's audio stream
 const out = here('work/out/');
 mkdirSync(out, { recursive: true });
 
@@ -29,30 +29,32 @@ if (appFrames !== wantFrames) throw new Error(`work/frames has ${appFrames} fram
 const layers = [...CAPTIONS.map((c, i) => ({ ...c, file: here(`work/overlays/cap_${i}.png`) })), { ...END_SUPER, file: here('work/overlays/end.png') }];
 const n = spans.length;
 const cover = 'scale=1920:-2:flags=lanczos,crop=1920:1080,setsar=1';
+// Each piece of raw footage is its own seeked input (not one input split n+1 ways): a split holds every
+// decoded frame for the later branches in memory, which got the encode killed on a busy machine.
+const spanIn = (i) => 2 + layers.length + i;
 const f = [];
-f.push(`[0:v]split=${n + 1}${Array.from({ length: n + 1 }, (_, i) => `[vs${i}]`).join('')}`);
-f.push(`[vs0]trim=start=${RAW_IN}:end=${RAW_OUT},setpts=PTS-STARTPTS,fps=${FPS},${cover},trim=duration=${APP_FROM},format=yuv420p[v1]`);
+f.push(`[0:v]setpts=PTS-STARTPTS,fps=${FPS},${cover},trim=duration=${APP_FROM},format=yuv420p[v1]`);
 f.push(`[1:v]fps=${FPS},setsar=1,format=yuv420p[v2]`);
-spans.forEach(([a, b], i) => f.push(`[vs${i + 1}]trim=start=${a}:end=${b},setpts=PTS-STARTPTS[c${i}]`));
+spans.forEach((_, i) => f.push(`[${spanIn(i)}:v]setpts=PTS-STARTPTS[c${i}]`));
 f.push(`${spans.map((_, i) => `[c${i}]`).join('')}concat=n=${n}:v=1:a=0,fps=${FPS},${cover},trim=start=${APP_TO - CLEAN_AT},setpts=PTS-STARTPTS,format=yuv420p[v3]`);
 f.push(`[v1][v2][v3]concat=n=3:v=1:a=0[vv0]`);
 layers.forEach((l, i) => f.push(`[vv${i}][${i + 2}:v]overlay=0:0:enable='between(t,${l.from.toFixed(3)},${l.to.toFixed(3)})'[vv${i + 1}]`));
 f.push(`[vv${layers.length}]trim=duration=${END},format=yuv420p[v]`);
 
 const af = 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo';
-f.push(`[${AUDIO}]${af},asplit=${n + 1}${Array.from({ length: n + 1 }, (_, i) => `[as${i}]`).join('')}`);
-f.push(`[as0]atrim=start=${RAW_IN}:end=${RAW_OUT},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${APP_FROM - 0.03}:d=0.03[a1]`);
+f.push(`[0:${AUDIO}]${af},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st=${APP_FROM - 0.03}:d=0.03[a1]`);
 f.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${CLEAN_AT - APP_FROM},${af}[a2]`);
-spans.forEach(([a, b], i) => f.push(`[as${i + 1}]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS,afade=t=in:d=0.008,afade=t=out:st=${b - a - 0.008}:d=0.008[ac${i}]`));
+spans.forEach(([a, b], i) => f.push(`[${spanIn(i)}:${AUDIO}]${af},asetpts=PTS-STARTPTS,afade=t=in:d=0.008,afade=t=out:st=${b - a - 0.008}:d=0.008[ac${i}]`));
 f.push(`${spans.map((_, i) => `[ac${i}]`).join('')}concat=n=${n}:v=0:a=1[a3]`);
 f.push(`[a1][a2][a3]concat=n=3:v=0:a=1,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,${af},atrim=duration=${END}[a]`);
 
 const master = out + 'magiccut-loop_master.mkv';
 console.log('master', END.toFixed(2), 's');
 run([
-  '-i', RAW,
+  '-ss', String(RAW_IN), '-t', String(RAW_OUT - RAW_IN), '-i', RAW,
   '-framerate', String(FPS), '-i', here('work/frames/app_%05d.png'),
   ...layers.flatMap((l) => ['-loop', '1', '-framerate', String(FPS), '-t', String(END), '-i', l.file]),
+  ...spans.flatMap(([a, b]) => ['-ss', String(a), '-t', String(b - a), '-i', RAW]),
   '-filter_complex', f.join(';'), '-map', '[v]', '-map', '[a]',
   '-c:v', 'libx264', '-preset', 'medium', '-crf', '10', '-pix_fmt', 'yuv420p', '-c:a', 'flac', '-t', String(END), master,
 ]);
