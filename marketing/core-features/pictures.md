@@ -78,12 +78,28 @@ Names: `01-best-take`, `02-delete-a-word`, `03-every-cut`, `04-mic-lined-up`.
 
 **As rendered (where the real app differs from the spec; the app wins):**
 - Picture 1: the real tooltip reads "Magic Cut: False start, redone in next line" (the app's own prefix included).
+- Coral edge lines (pictures 2 and 3, first render): these were not cuts. They are the timeline's **current-part
+  ring** (`src/ui/timeline.js` `frame()`: `ring-1 ring-accent` on the part being edited; with one part it is always
+  on), a 1 px coral line along the top and bottom of the track. The track cards are now cropped inside that ring, so
+  coral on a track means only a cut.
 - Picture 2: "um" sits 4 s from the end of the source, so the app clamps the timeline scroll and can't put it at
-  canvas x 520; the track card's crop follows "um" instead (its own pixels, not shifted).
-- Picture 3: the real run groups cuts 3–5 into one stop, so the counter goes "3–5 of 6" → "6 of 6", and after ✓ all
-  three get the green outline and badge. It's **two cards**, not one: in the app an empty 40 pt row sits between the
-  review bar and the timeline. The filter segment is cropped off the bar's left (as allowed), and the bar card runs on
-  to the canvas edge in the bar's own fill. At 0 ms the app's real "Restore ⌫" hint shows over the selected cut.
+  canvas x 520; the track card's crop follows "um" instead (its own pixels, not shifted). The ⌫ key cap now sits
+  under "um" and stays to the last frame (pressed at 900 ms), so the still shows the action, not just the result.
+  The timeline's word row is left out: it read "then I [0.8 s] [0.6 s] it cut." and seemed to skip "I let". That is
+  **the app's real behaviour, not a zoom quirk**: pause blocks come from the audio's own speech runs, not from the
+  words, and the audio is silent 40.0–40.6 s while the transcript times "I" at 40.38 and "let" at 40.62. The app
+  draws no word label that starts inside a pause block, at any zoom. The card is the waveform only.
+- Picture 3, re-rendered after the first-visitor test (the old still read "approved", not "your choice"): a 900 × 600
+  window at k 2.6, **four cards**: the transcript (lines 4–5: "um the" and the filler "um", struck in Magic's coral),
+  the review bar, the timeline ruler (where the app's real **"Restore ⌫"** chip sits over the current cut) and the
+  waveform. Before the clip: Magic, Review cuts, Y on stop 1–2. The clip (4 s): stop "3–5 of 6" with ✓ and the
+  "Restore ⌫" chip → ✓ pressed, its three cuts turn green → stop "6 of 6", the "um" (chip over it) → ⌫ (key cap
+  under "um", staged like picture 2's) puts it back. The end is the app's own mixed result: **"All done · 5 of 6
+  approved"**, "um the" still struck with green-outlined cuts below, "um" back in the sentence. The ✓ button isn't in
+  the last frame because the app replaces the bar with "All done" once every stop is decided; ✓ and "Restore ⌫"
+  are both in the motion. The playhead is parked at 5 s, out of every crop, so its coral line and coral current word
+  don't appear. App quirk found: after ⌫ restores the last cut, the chip still reads "Restore ⌫" over the restored
+  word until the selection clears; the render presses Esc (a real key) to clear it.
 - Picture 4: not rendered. There is no real separate mic recording to show, and this spec rules out faking one.
 
 On the page: `<video muted playsinline preload="none" poster="NN-name.webp">` with the still as poster; the
