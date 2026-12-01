@@ -12,7 +12,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 page.on('pageerror', (e) => console.log('pageerror', e.message));
 page.on('console', (m) => m.type() === 'error' && console.log('console', m.text()));
-await page.addInitScript(bridgeScript(buildSeed(), { video: null }));
+await page.addInitScript(bridgeScript(buildSeed(), { video: srv.url + '/marketing/loop-video/render/work/raw.webm' }));
 await page.goto(srv.url + '/src/index.html');
 await page.waitForTimeout(800);
 await page.screenshot({ path: out + '0-home.png' });

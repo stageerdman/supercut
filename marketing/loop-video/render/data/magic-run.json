@@ -1,0 +1,327 @@
+{
+  "cuts": [
+    {
+      "line": 1,
+      "part": 1,
+      "from": 0,
+      "to": 2,
+      "s": 8.246,
+      "e": 17.206,
+      "reason": "Test line, not real content",
+      "kind": "other",
+      "source": "claude",
+      "op": "line"
+    },
+    {
+      "line": 2,
+      "part": 1,
+      "from": 2,
+      "to": 12,
+      "s": 17.366,
+      "e": 22.486,
+      "reason": "False start, redone in next line",
+      "kind": "stumble",
+      "source": "claude",
+      "op": "line"
+    },
+    {
+      "line": 3,
+      "part": 1,
+      "from": 27,
+      "to": 27,
+      "s": 29.096,
+      "e": 31.736,
+      "reason": "Long pause",
+      "kind": "pause",
+      "source": "rule",
+      "op": "pause"
+    },
+    {
+      "line": 4,
+      "part": 1,
+      "from": 32,
+      "to": 33,
+      "s": 33.686,
+      "e": 34.006,
+      "reason": "Abandoned start, restarted right after",
+      "kind": "filler",
+      "source": "claude",
+      "op": "words"
+    },
+    {
+      "line": 4,
+      "part": 1,
+      "from": 33,
+      "to": 33,
+      "s": 34.216,
+      "e": 35.032,
+      "reason": "Long pause",
+      "kind": "pause",
+      "source": "rule",
+      "op": "pause"
+    },
+    {
+      "line": 5,
+      "part": 1,
+      "from": 45,
+      "to": 46,
+      "s": 39.344,
+      "e": 39.664,
+      "reason": "Filler, adds nothing",
+      "kind": "filler",
+      "source": "claude",
+      "op": "words"
+    }
+  ],
+  "notes": [],
+  "dry_run": {
+    "kinds": [
+      {
+        "kind": "stumble",
+        "count": 1,
+        "seconds": 5.12
+      },
+      {
+        "kind": "filler",
+        "count": 2,
+        "seconds": 0.64
+      },
+      {
+        "kind": "pause",
+        "count": 2,
+        "seconds": 3.46
+      },
+      {
+        "kind": "other",
+        "count": 1,
+        "seconds": 8.96
+      }
+    ],
+    "seconds": 18.18,
+    "warnings": []
+  },
+  "run": {
+    "app": "0.1.16 dcd212020fc2a467",
+    "model": "claude-sonnet-5",
+    "rules": "4c98a2b2e1b0dc64",
+    "custom": [],
+    "tighten": "natural",
+    "lines": [
+      {
+        "id": 1,
+        "part": 1,
+        "from": 0,
+        "to": 2,
+        "text": "So test.",
+        "s": 8.246,
+        "e": 17.206
+      },
+      {
+        "id": 2,
+        "part": 1,
+        "from": 2,
+        "to": 12,
+        "text": "So today I wanna mm sorry, let me start again.",
+        "s": 17.366,
+        "e": 22.486
+      },
+      {
+        "id": 3,
+        "part": 1,
+        "from": 12,
+        "to": 27,
+        "text": "So today I wanna show you how I edit a whole video in one evening.",
+        "s": 22.486,
+        "e": 31.606
+      },
+      {
+        "id": 4,
+        "part": 1,
+        "from": 27,
+        "to": 42,
+        "text": "The trick is no, okay um the trick is I don't edit, I just talk.",
+        "s": 31.606,
+        "e": 37.926
+      },
+      {
+        "id": 5,
+        "part": 1,
+        "from": 42,
+        "to": 50,
+        "text": "And then I um I let it cut.",
+        "s": 38.144,
+        "e": 41.504
+      }
+    ],
+    "groups": [],
+    "facts": {
+      "lines": [
+        {
+          "line": 2,
+          "fillers": [
+            5
+          ],
+          "repeats": [],
+          "false_start": false
+        },
+        {
+          "line": 4,
+          "fillers": [
+            6
+          ],
+          "repeats": [],
+          "false_start": false
+        },
+        {
+          "line": 5,
+          "fillers": [
+            4
+          ],
+          "repeats": [],
+          "false_start": false
+        }
+      ],
+      "pauses": [
+        {
+          "part": 1,
+          "line": 1,
+          "after_word": 1,
+          "s": 8.64,
+          "e": 9.472
+        },
+        {
+          "part": 1,
+          "line": 1,
+          "s": 9.856,
+          "e": 17.44
+        },
+        {
+          "part": 1,
+          "line": 2,
+          "after_word": 5,
+          "s": 19.808,
+          "e": 20.48
+        },
+        {
+          "part": 1,
+          "line": 2,
+          "s": 21.792,
+          "e": 22.656
+        },
+        {
+          "part": 1,
+          "line": 3,
+          "after_word": 12,
+          "s": 26.4,
+          "e": 27.2
+        },
+        {
+          "part": 1,
+          "line": 3,
+          "after_word": 14,
+          "s": 27.808,
+          "e": 28.32
+        },
+        {
+          "part": 1,
+          "line": 3,
+          "s": 28.896,
+          "e": 31.936
+        },
+        {
+          "part": 1,
+          "line": 4,
+          "after_word": 6,
+          "s": 34.016,
+          "e": 35.232
+        },
+        {
+          "part": 1,
+          "line": 4,
+          "after_word": 12,
+          "s": 36.672,
+          "e": 36.992
+        },
+        {
+          "part": 1,
+          "line": 4,
+          "s": 37.76,
+          "e": 38.208
+        },
+        {
+          "part": 1,
+          "line": 5,
+          "after_word": 3,
+          "s": 38.976,
+          "e": 39.392
+        },
+        {
+          "part": 1,
+          "line": 5,
+          "after_word": 4,
+          "s": 39.936,
+          "e": 40.768
+        }
+      ]
+    },
+    "answer": {
+      "check": [],
+      "cut_words": [
+        {
+          "from": 1,
+          "kind": "stumble",
+          "line": 4,
+          "reason": "Abandoned start, restarted right after",
+          "text": "The trick is no, okay um",
+          "to": 6
+        },
+        {
+          "from": 4,
+          "kind": "filler",
+          "line": 5,
+          "reason": "Filler, adds nothing",
+          "text": "um",
+          "to": 4
+        }
+      ],
+      "drop": [
+        {
+          "id": 1,
+          "kind": "other",
+          "reason": "Test line, not real content"
+        },
+        {
+          "id": 2,
+          "kind": "stumble",
+          "reason": "False start, redone in next line"
+        }
+      ]
+    },
+    "dry_run": {
+      "kinds": [
+        {
+          "kind": "stumble",
+          "count": 1,
+          "seconds": 5.12
+        },
+        {
+          "kind": "filler",
+          "count": 2,
+          "seconds": 0.64
+        },
+        {
+          "kind": "pause",
+          "count": 2,
+          "seconds": 3.46
+        },
+        {
+          "kind": "other",
+          "count": 1,
+          "seconds": 8.96
+        }
+      ],
+      "seconds": 18.18,
+      "warnings": []
+    }
+  }
+}
