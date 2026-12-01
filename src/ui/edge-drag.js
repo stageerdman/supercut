@@ -1,12 +1,13 @@
 // Dragging (or nudging) one cut edge: pure, no DOM. Spec: design/timeline.md (Dragging an edge).
 // Every move starts again from the drag-start list (moveEdge), so nothing accumulates; the end is one undo step.
 import { moveEdge, cutsOf } from './cuts.js';
-import { snap } from './timeline-geometry.js';
+import { snap } from './snap.js';
 
 const EPS = 1e-9;
 
 /**
- * @param {{cuts:Array, cut?:object, part:number, side:'s'|'e', lengths:object, targets?:number[], pps:number}} o
+ * @param {{cuts:Array, cut?:object, part:number, side:'s'|'e', lengths:object, targets?:Array, pps:number}} o
+ *   `targets` from snapTargets (snap.js).
  *   `cut` from `cuts` (found by identity). No `cut` = a trim from a part's outer edge: start edge → a cut from 0,
  *   end edge → a cut to the end.
  */
@@ -33,7 +34,7 @@ export function startEdgeDrag({ cuts, cut, part, side, lengths, targets = [], pp
     get t() { return t; },
     /** Move the edge to source time `to`; snaps unless `free`. Returns the live cut list. */
     move(to, free = false) {
-      t = Math.min(lengths[part] ?? Infinity, Math.max(0, snap(to, targets, pps, free)));
+      t = snap(Math.min(lengths[part] ?? Infinity, Math.max(0, to)), targets, pps, { free }).t;
       live = moveEdge(base, moving, side, t, lengths);
       return live;
     },

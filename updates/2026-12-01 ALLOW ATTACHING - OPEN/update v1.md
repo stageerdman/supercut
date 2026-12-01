@@ -63,7 +63,12 @@ moving, and a one-frame keyboard step.
 
 ## Status
 - [x] Spec (`design/cut-snapping.md`) and this roadmap — Jony.
-- [ ] Phase 1 — the rule.
+- [x] Phase 1 — the rule — Uncle Bob. Lives in its own module, `src/ui/snap.js` (moved out of
+  `timeline-geometry.js`). Targets carry `{t, kind, side, of}` so phase 3 can light the word / cut and name it.
+  Merge: a run of targets that starts less than a frame before its last member becomes the run's best-ranked one.
+  Callers (`edge-drag.js`, `timeline.js`) use the new shape but still pass only words, ends and playhead, and keep
+  no `held`: no visible change. Clamp now comes before snap, so an edge dragged off the part attaches to its end.
+  Phase 2 passes `cuts` (with `except`), `pauses`, and keeps `held`.
 - [ ] Phase 2 — edges and selections.
 - [ ] Phase 3 — showing it.
 - [ ] Phase 4 — the tap.

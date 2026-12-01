@@ -112,8 +112,9 @@ standard Mac modifier for "precise / no snapping" (Keynote, Figma, Final Cut use
 get started: the default does the right thing.
 
 ## Components
-- `timeline-geometry.js` (pure): `snapTargets(part, {words, pauses, cuts, len, playhead, except})` → ranked targets;
-  `snap(t, targets, pps, {free, held})` → `{t, target}`.
+- `snap.js` (pure, built): `snapTargets(part, {words, pauses, cuts, len, playhead, except})` → targets
+  `{t, kind, side, of}` sorted and merged (once per drag); `snap(t, targets, pps, {free, held})` → `{t, target}` by
+  binary search (cheap per pointer move on a 20-minute part).
 - `edge-drag.js`: keeps `held`, exposes `target` for the view; `nudge(d)` unchanged, frame step comes from the caller.
 - `snap-guide.js` (new, tiny): one guide element, `show(x)` / `hide()`; lit target via a class on the word / edge.
 - `haptic` Tauri command (Rust, macOS only, no-op elsewhere): `alignment` feedback.

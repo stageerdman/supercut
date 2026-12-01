@@ -1,9 +1,10 @@
-// The timeline and playback: pure rules (playback.js, timeline-geometry.js, edge-drag.js, cut-view.js labels,
+// The timeline and playback: pure rules (playback.js, timeline-geometry.js, snap.js, edge-drag.js, cut-view.js labels,
 // waveform-view.js columns) and the player against a fake <video>.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { keptSpans, skipTarget, firstKept, editedTime, editedLength, cutHere } from '../src/ui/playback.js';
-import { layout, fitPps, xAt, timeAt, anchoredScroll, bitFor, snap, snapTargets, tickStep, tickLabel, zoomScaled, zoomFor, pinchFactor, wheelFactor, PINCH_GAIN, PAD, GAP, MAX_PPS } from '../src/ui/timeline-geometry.js';
+import { layout, fitPps, xAt, timeAt, anchoredScroll, bitFor, tickStep, tickLabel, zoomScaled, zoomFor, pinchFactor, wheelFactor, PINCH_GAIN, PAD, GAP, MAX_PPS } from '../src/ui/timeline-geometry.js';
+import { snap, snapTargets, SNAP_PT, HOLD_PT } from '../src/ui/snap.js';
 import { startEdgeDrag } from '../src/ui/edge-drag.js';
 import { cutLabel, cutHover, edgeText, cutView, MIN_W } from '../src/ui/cut-view.js';
 import { bars, ticks } from '../src/ui/waveform-view.js';
@@ -157,14 +158,103 @@ test('geometry: a bit is the time under 4 pt, never under a frame', () => {
   assert.equal(bitFor(10000), FRAME);
 });
 
-test('snap: nearest target within 8 pt; ⌥ moves free; no transcript → only playhead and ends', () => {
-  const targets = snapTargets([{ s: 1, e: 1.4 }, { s: 1.5, e: 2 }], 10, 5);
-  assert.equal(snap(1.44, targets, 100), 1.4, 'nearest of two within reach');
-  assert.equal(snap(1.46, targets, 100), 1.5, 'nearest of two within reach');
-  assert.equal(snap(1.2, targets, 100), 1.2, 'nothing within 8 pt');
-  assert.equal(snap(1.39, targets, 100, true), 1.39, 'free');
-  assert.deepEqual(snapTargets(undefined, 10, null), [0, 10]);
-  assert.equal(snap(4.97, snapTargets([], 10, 5), 100), 5, 'the playhead');
+// ---------- snap.js: where a dragged end attaches (design/cut-snapping.md) ----------
+
+const what = (r) => r.target && `${r.target.kind} ${r.target.side ?? ''}`.trim();
+
+test('snap: every target kind attaches (words, pauses, other cuts, the video ends, the playhead)', () => {
+  const word = { s: 1, e: 1.4 }, pause = { s: 3, e: 3.5 }, cut = you(5, 6);
+  const targets = snapTargets(1, { words: [word], pauses: [pause], cuts: [cut, you(2, 2.5, 2)], len: 10, playhead: 8 });
+  const at = (t) => snap(t, targets, 100); // reach 0.08 s
+  assert.deepEqual([at(1.03), at(1.38)].map(what), ['word s', 'word e']);
+  assert.equal(at(1.03).target.of, word, 'the word itself, for lighting it up');
+  assert.deepEqual([at(3.04), at(3.47)].map(what), ['pause s', 'pause e']);
+  assert.deepEqual([at(5.05), at(5.95)].map(what), ['cut s', 'cut e']);
+  assert.equal(at(5.05).target.of, cut);
+  assert.deepEqual([at(0.05), at(9.95)].map(what), ['end s', 'end e']);
+  assert.deepEqual(at(8.03), { t: 8, target: targets.find((x) => x.kind === 'playhead') });
+  assert.equal(at(1.03).t, 1, 'the end sits exactly on the target');
+  assert.deepEqual(at(2.02), { t: 2.02, target: null }, "another part's cut never attracts");
+  assert.deepEqual(snap(4, [], 100), { t: 4, target: null }, 'no targets');
+  assert.deepEqual(snapTargets(1, { len: 10 }).map((x) => x.t), [0, 10], 'no transcript: the ends only');
+});
+
+test('snap: reach is 8 pt on screen at any zoom', () => {
+  const targets = snapTargets(1, { len: 100, playhead: 5 });
+  for (const pps of [10, 100, 300]) {
+    const reach = SNAP_PT / pps;
+    assert.equal(snap(5 + reach * 0.99, targets, pps).t, 5, `just inside at ${pps} pt/s`);
+    assert.deepEqual(snap(5 - reach * 1.01, targets, pps), { t: 5 - reach * 1.01, target: null }, `just outside at ${pps} pt/s`);
+  }
+});
+
+test("snap: the moving cut's own edges never attract; its neighbours' do", () => {
+  const moving = you(4, 5), next = you(5.5, 7);
+  const targets = snapTargets(1, { cuts: [moving, next], len: 10, except: moving });
+  assert.equal(snap(4.02, targets, 100).target, null);
+  assert.equal(snap(4.98, targets, 100).target, null);
+  assert.equal(what(snap(5.52, targets, 100)), 'cut s');
+});
+
+test('snap: targets under a frame apart are one, ranked cut > part end > word > pause > playhead', () => {
+  const cut = you(5, 6);
+  const merged = snapTargets(1, { words: [{ s: 0.01, e: 5.02 }], pauses: [{ s: 5.01, e: 6 }], cuts: [cut], len: 10, playhead: 6 });
+  assert.deepEqual(merged.map((x) => [x.t, x.kind]), [[0, 'end'], [5, 'cut'], [6, 'cut'], [10, 'end']],
+    "one target each, at the higher-ranked one's time");
+  const apart = snapTargets(1, { words: [{ s: 2, e: 2 + FRAME }], len: 10 });
+  assert.equal(apart.length, 4, 'a whole frame apart stays two');
+  const sides = snapTargets(1, { words: [{ s: 4.9, e: 4.95 }], pauses: [{ s: 5.1, e: 5.2 }], len: 10 });
+  assert.equal(what(snap(5, sides, 50)), 'word e', 'equally near: the higher rank wins');
+});
+
+test('snap: hold — two targets 1 pt apart never flicker; a new target needs to be 3 pt closer; 8 pt lets go', () => {
+  const pps = 10; // 1 pt = 0.1 s
+  const close = snapTargets(1, { words: [{ s: 1, e: 2 }, { s: 2.1, e: 4 }], len: 10 });
+  let held = null, changes = 0;
+  const sweep = (t) => {
+    const r = snap(t, close, pps, { held });
+    if (r.target && held && r.target !== held) changes += 1;
+    held = r.target;
+    return r;
+  };
+  for (let t = 1.5; t <= 2.6; t += 0.01) sweep(t);
+  assert.ok(changes <= 1, `attached target changed ${changes} times in one sweep`);
+  held = null;
+  changes = 0;
+  sweep(2.0);
+  for (const t of [2.06, 2.04, 2.07, 2.03, 2.1, 2.05]) sweep(t);
+  assert.equal(changes, 0, 'wiggling between them stays on the first');
+  assert.equal(held.t, 2);
+
+  const spread = snapTargets(1, { words: [{ s: 1, e: 2 }, { s: 2.5, e: 4 }], len: 10 });
+  const from = (t) => snap(t, spread, pps, { held: spread.find((x) => x.t === 2) }).t;
+  assert.equal(from(2.35), 2, `only ${2} pt closer: stays`);
+  assert.equal(from(2.4 + 1e-6), 2.5, `${HOLD_PT} pt closer: takes over`);
+  const far = snapTargets(1, { len: 100 });
+  assert.equal(snap(SNAP_PT / pps + 0.01, far, pps, { held: far[0] }).target, null, 'past 8 pt the held target lets go');
+});
+
+test('snap: ⌥ (free) follows the pointer exactly', () => {
+  const targets = snapTargets(1, { words: [{ s: 1, e: 1.4 }], len: 10 });
+  assert.deepEqual(snap(1.39, targets, 100, { free: true }), { t: 1.39, target: null });
+  assert.deepEqual(snap(1.39, targets, 100, { free: true, held: targets[1] }), { t: 1.39, target: null });
+});
+
+test('snap: a 20-minute part with hundreds of cuts finds the same target as a full scan', () => {
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const len = 1200, words = [], cuts = [];
+  for (let t = 0.3; t < len - 1; t += 0.2 + rand() * 0.4) words.push({ s: t, e: (t += 0.1 + rand() * 0.3) });
+  for (let t = 1; t < len - 2; t += 2 + rand() * 4) cuts.push(you(t, (t += 0.5 + rand())));
+  const targets = snapTargets(1, { words, cuts, len, playhead: 600 });
+  assert.ok(targets.length > 3000);
+  const pps = 0.5 + rand() * 5;
+  for (let k = 0; k < 2000; k++) {
+    const t = rand() * len;
+    const best = targets.reduce((a, x) => (Math.abs(x.t - t) < Math.abs(a.t - t) ? x : a));
+    const expected = Math.abs(best.t - t) <= SNAP_PT / pps ? best.t : t;
+    near(snap(t, targets, pps).t, expected, `at ${t}`);
+  }
 });
 
 test('ruler: ticks at least 64 pt apart, plain labels', () => {
@@ -215,7 +305,8 @@ test('dragging a Magic cut makes it yours (the reason stays for the hover)', () 
 
 test('drag snaps to word edges; ⌥ drags free; clamped to the part', () => {
   const start = [you(2, 4)];
-  const d = startEdgeDrag({ cuts: start, cut: start[0], part: 1, side: 'e', lengths, targets: [4.5], pps: 100 });
+  const targets = snapTargets(1, { words: [{ s: 4.5, e: 5 }], len: 10 });
+  const d = startEdgeDrag({ cuts: start, cut: start[0], part: 1, side: 'e', lengths, targets, pps: 100 });
   d.move(4.47);
   assert.equal(d.t, 4.5);
   d.move(4.47, true);

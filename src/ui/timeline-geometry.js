@@ -1,10 +1,9 @@
-// Timeline geometry: time ↔ x, fit, zoom, snapping, the ← → bit. Pure, no DOM. Spec: design/timeline.md.
+// Timeline geometry: time ↔ x, fit, zoom, the ← → bit (snapping: snap.js). Pure, no DOM. Spec: design/timeline.md.
 // Zoom is `pps`, points per second. Parts sit in order, GAP apart, after PAD; each is its length × pps wide.
 import { FRAME } from './bit.js';
 
 export const PAD = 16;
 export const GAP = 8;
-export const SNAP_PT = 8;
 export const MAX_PPS = 300; // a frame is 10 pt: enough to drag one
 const UNKNOWN = 60; // a part whose length isn't known yet is drawn as a minute
 
@@ -87,22 +86,6 @@ export function wheelFactor(deltaY, deltaMode = 0) {
 
 /** Seconds per ← → step: the time under 4 pt, never under a frame. */
 export const bitFor = (pps) => Math.max(4 / pps, FRAME);
-
-/** The nearest target within 8 pt of t, else t. `free` (⌥ held) turns snapping off. */
-export function snap(t, targets, pps, free = false) {
-  if (free) return t;
-  let best = t, gap = SNAP_PT / pps;
-  for (const x of targets) {
-    const d = Math.abs(x - t);
-    if (d <= gap) { best = x; gap = d; }
-  }
-  return best;
-}
-
-/** What edges snap to in a part: word starts and ends, the playhead (when it's in this part), the part's ends. */
-export function snapTargets(words = [], len, playhead = null) {
-  return [0, len, ...(playhead == null ? [] : [playhead]), ...words.flatMap((w) => [w.s, w.e])];
-}
 
 const STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800];
 /** Ruler tick spacing in seconds: the smallest step at least 64 pt apart. */

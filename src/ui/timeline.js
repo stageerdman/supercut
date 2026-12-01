@@ -2,10 +2,10 @@
 // pauses you can select), one track per part (waveform), each cut a block over strip and track, playhead. Click to seek, drag to select
 // a time range, drag a cut's edge to change it, click a pause to select it, zoom.
 // Spec: design/timeline.md, design/timeline-strip.md. Geometry: timeline-geometry.js · one cut: cut-view.js · canvas:
-// waveform-view.js · strip: strip-view.js, pauses.js · edge drags: edge-drag.js. It keeps no cuts of its own: it reads
+// waveform-view.js · strip: strip-view.js, pauses.js · edge drags: edge-drag.js, snap.js. It keeps no cuts of its own: it reads
 // `cuts()` and reports changes.
 import { el, clock } from './dom.js';
-import { layout, contentWidth, fitPps, xAt, timeAt, anchoredScroll, bitFor, snap, snapTargets, zoomScaled, zoomOf, zoomFor, pinchFactor, wheelFactor, MAX_PPS, GAP } from './timeline-geometry.js';
+import { layout, contentWidth, fitPps, xAt, timeAt, anchoredScroll, bitFor, zoomScaled, zoomOf, zoomFor, pinchFactor, wheelFactor, MAX_PPS, GAP } from './timeline-geometry.js';
 import { cutView, edgeHandle, secs, MIN_W } from './cut-view.js';
 import { drawTimeline, RULER, STRIP, TRACK, NOTES } from './waveform-view.js';
 import { layoutNotes, clusterPps } from './note-layout.js';
@@ -13,6 +13,7 @@ import { noteLane, fillLane, popIn, createPeek } from './note-view.js';
 import { pauses, pauseCut } from './pauses.js';
 import { pauseView, stripPainter } from './strip-view.js';
 import { startEdgeDrag } from './edge-drag.js';
+import { snap, snapTargets } from './snap.js';
 import { cutsOf } from './cuts.js';
 import { toggleSelection, wordSelection } from './selection.js';
 import { setBit } from './bit.js';
@@ -370,7 +371,7 @@ export function createTimeline(root, o) {
     const d = startEdgeDrag({
       cuts: list, cut: cutEl ? list[+cutEl.dataset.cut] : undefined, part: box.id, side: edge.dataset.edge,
       lengths: { ...o.lengths(), [box.id]: o.lengths()[box.id] ?? box.len },
-      targets: snapTargets(o.words(box.id), box.len, playheadIn(i)), pps,
+      targets: snapTargets(box.id, { words: o.words(box.id), len: box.len, playhead: playheadIn(i) }), pps,
     });
     return { i, d };
   }
@@ -428,8 +429,8 @@ export function createTimeline(root, o) {
     } else if (drag.sel || Math.abs(x - drag.x0) >= DRAG_PT) {
       drag.sel = true;
       const { i, t0 } = drag, box = boxes[i];
-      const targets = snapTargets(o.words(box.id), box.len, playheadIn(i));
-      const a = snap(t0, targets, pps), b = snap(timeAt(boxes, x, i).t, targets, pps);
+      const targets = snapTargets(box.id, { words: o.words(box.id), len: box.len, playhead: playheadIn(i) });
+      const a = snap(t0, targets, pps).t, b = snap(timeAt(boxes, x, i).t, targets, pps).t;
       setSelection({ part: box.id, s: Math.min(a, b), e: Math.max(a, b) });
     }
   });
