@@ -107,6 +107,8 @@ mod tests {
         assert_eq!(t.notes().unwrap().lines.len(), 2);
     }
 
+    /// Logs "couldn't tally on deleted" and "couldn't mark deleted exported" on purpose: `npm test` runs with
+    /// --nocapture, so those ERROR lines show up in a passing run and are not a failure.
     #[test]
     fn a_project_that_wont_update_still_reaches_the_ledger() {
         let (lib, t) = setup("gone");
