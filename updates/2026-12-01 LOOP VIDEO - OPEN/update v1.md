@@ -79,7 +79,14 @@ clean time. Everything else in the film leads to that moment or proves it.
   `render/frames.mjs` on one clock (`render/film.mjs`).
 - [x] Phase 4: render. `render/encode.mjs` → `render/work/out/` (1080p60 MP4 + WebM, poster, lossless-ish master).
   Run steps and every departure from the storyboard: `render/README.md`.
-- [ ] Phase 5: URL
+- [x] Phase 5: URL. **https://magiccut-demo.erdman.xyz/** (also https://magiccut-demo.pages.dev/), Cloudflare Pages
+  project `magiccut-demo`, serving `marketing/loop-video/web` (`index.html`: video only, autoplay muted loop
+  playsinline, poster, sound toggle bottom-right). Checked in Chromium and WebKit at desktop, phone and ultrawide
+  sizes: plays muted at once, no page errors, the sound toggle works (`render/pageshot.mjs`). Domain and live-check
+  scripts: `marketing/loop-video/web-deploy/`. (`magiccut.erdman.xyz` was already taken by another route, so we left it alone.)
+- [ ] v2 polish: Steve's review of v1 (`marketing/loop-video/review-v1.md`) has 3 fixes (shot 5 super and pointer,
+  shot 7 popover seam and "…" placeholders, shot 4 super on the face). Shutter re-renders, commits the web files and
+  redeploys `magiccut-demo` with the same file names.
 
 ## Next
-Phase 5: publish the page with the MP4/WebM under erdman.xyz; Steve watches three loops and signs.
+Shutter lands v2 and redeploys; Steve re-checks shots 4, 5 and 7 on the live URL.
