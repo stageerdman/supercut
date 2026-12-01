@@ -69,7 +69,9 @@ fn five_cuts_each_render_few_pieces_and_every_preview_is_exact_to_the_frame_and_
     let cache = d.join("cache");
     let a = source(&ff, &d.join("src"), 60);
     let mut spans = vec![Span { part: 1, path: a, s: 0.0, e: 60.0 }];
+    let started = std::time::Instant::now();
     render(&ff, &cache, &want(&spans, enc, None), &|| true, "test").unwrap();
+    let full = started.elapsed().as_secs_f64();
     let mut took = Vec::new();
     for (s, e) in [(7.3, 8.1), (15.0, 16.5), (22.2, 22.9), (40.05, 41.0), (51.5, 53.3)] {
         let before = piece_files(&cache);
@@ -88,8 +90,13 @@ fn five_cuts_each_render_few_pieces_and_every_preview_is_exact_to_the_frame_and_
         let last = whole.map.last().unwrap();
         assert!((last.at + last.e - last.s - plan::secs(wanted)).abs() < 1e-6, "the map ends where the file does");
     }
-    eprintln!("{enc:?}: window preview per cut {took:.2?} s");
-    assert!(took.iter().all(|&t| t < 2.0), "{took:?}");
+    eprintln!("{enc:?}: full render {full:.2} s, window preview per cut {took:.2?} s");
+    // Wall-clock on a shared machine is noisy, so the guard is relative to the full render timed in the same run
+    // (a cut that re-encoded everything would cost about as much), plus a loose absolute median.
+    let mut sorted = took.clone();
+    sorted.sort_by(f64::total_cmp);
+    assert!(took.iter().all(|&t| t < 0.75 * full), "a cut took most of a full render ({full:.2} s): {took:?}");
+    assert!(sorted[sorted.len() / 2] < 2.0, "median cut over 2 s: {took:?}");
 }
 
 /// Phase 5 of updates/2026-11-30 CUT SPEED: 22 cuts, one by one, in a 15-min recording, timed from the edit to its
