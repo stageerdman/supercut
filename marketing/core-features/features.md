@@ -14,6 +14,9 @@ Afraid the AI cuts something it shouldn't.
 Every row is built and shipped today (updates: Auto-cut engine, Manual editing, Cut review mode v4, Better audio swap).
 
 ## Picture rules (all four)
+The exact crops, states, timings and files are in `pictures.md` (Jony); where it differs from the briefs below, it
+wins (it lists each change and why).
+
 - **One moment, close-up.** Never the whole app window. Crop to the 2–3 elements that tell the story.
 - **Real run, staged frame.** Rendered from the loop video's pipeline (`marketing/loop-video/render`), the same
   footage and the same real Magic run (`render/data/magic-run.md`: 50 words, 6 cuts). No invented words or counts.
