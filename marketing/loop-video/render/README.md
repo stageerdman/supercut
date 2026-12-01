@@ -14,7 +14,12 @@ node frames.mjs             # app shots 2-8 -> work/frames/ (about 3 min)
 node frames.mjs --overlays  # captions + end super layers -> work/overlays/
 node encode.mjs             # -> work/out/ (master .mkv, 1080p .mp4 and .webm, poster .jpg)
 node check.mjs              # duration, frames and size read from the mp4 + contact sheets in work/check/
+node mov.mjs                # ../web/…mp4 -> ../magiccut-loop_1080p.mov (streams copied; checks both decode the same)
 ```
+
+`../magiccut-loop_1080p.mov` is the shipped v1.1 film in a QuickTime container: H.264 High 1080p60 + AAC, 29.47 s,
+1768 frames, 7.26 MB, decoding identical to the web MP4. Not ProRes: transcoding the 1.9 Mb/s MP4 to ProRes would
+make it about 1.5 GB (too large for git) without adding any detail.
 
 Last render: 29.47 s, 1768 frames at 60 fps, 1920x1080; MP4 7.26 MB (H.264 High, faststart), WebM 5.34 MB (VP9);
 sound −16.4 LUFS, true peak −1.2 dBFS. A frame rendered alone (`--at`) matches the same frame of a full run by eye
