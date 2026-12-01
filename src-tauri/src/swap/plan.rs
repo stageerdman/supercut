@@ -6,7 +6,7 @@ use std::hash::{Hash, Hasher};
 use std::path::Path;
 
 /// Bumped when the remux settings change, so an old cached remux is never reused.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 /// What `ffmpeg -i <file>` reports about a file.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,7 +32,9 @@ pub fn sound_filter(offset: f64, seconds: f64) -> String {
     } else {
         format!("atrim=start={:.6},asetpts=PTS-STARTPTS", -offset)
     };
-    format!("[1:a]{shift},apad=whole_dur={seconds:.6},atrim=duration={seconds:.6}[a]")
+    // From the recording's own 0: a recording whose sound starts late would otherwise land early by that much.
+    let start = crate::audio::from_zero(48_000);
+    format!("[1:a]{start},{shift},apad=whole_dur={seconds:.6},atrim=duration={seconds:.6}[a]")
 }
 
 /// mov stays mov (it holds any codec a camera writes); mp4 and m4v become mp4.
@@ -87,8 +89,9 @@ mod tests {
 
     #[test]
     fn a_later_recording_is_delayed_an_earlier_one_loses_its_head_and_both_end_with_the_video() {
-        assert_eq!(sound_filter(2.3456, 60.0), "[1:a]adelay=delays=2346:all=1,apad=whole_dur=60.000000,atrim=duration=60.000000[a]");
-        assert_eq!(sound_filter(-5.5, 40.0), "[1:a]atrim=start=5.500000,asetpts=PTS-STARTPTS,apad=whole_dur=40.000000,atrim=duration=40.000000[a]");
+        let start = "[1:a]aresample=48000:async=1:first_pts=0,";
+        assert_eq!(sound_filter(2.3456, 60.0), format!("{start}adelay=delays=2346:all=1,apad=whole_dur=60.000000,atrim=duration=60.000000[a]"));
+        assert_eq!(sound_filter(-5.5, 40.0), format!("{start}atrim=start=5.500000,asetpts=PTS-STARTPTS,apad=whole_dur=40.000000,atrim=duration=40.000000[a]"));
     }
 
     #[test]

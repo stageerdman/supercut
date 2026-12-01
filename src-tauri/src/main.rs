@@ -31,6 +31,8 @@ mod speech;
 mod store;
 mod swap;
 #[cfg(test)]
+mod sync_tests;
+#[cfg(test)]
 mod testkit;
 mod transcribe;
 mod updates;

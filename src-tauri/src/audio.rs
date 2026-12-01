@@ -19,13 +19,18 @@ pub fn decode(ffmpeg: &Path, input: &Path) -> Result<Vec<f32>, AppError> {
     decode_at(ffmpeg, input, RATE)
 }
 
-/// The decode's arguments after the input. Raw samples carry no timestamps, so a sound track that starts later than
-/// the picture (QuickTime / iPhone .MOV often has one) would be glued to 0 and the waveform and the words would come
-/// that much early against what the player plays. `aresample=async=1:first_pts=0` pads (or trims) the start to the
-/// file's own 0 and fills any hole with silence, as the player does. One sound track: the first.
+/// The sound at `rate` Hz, sample 0 at the file's (or the seek's) own 0. Without it a sound track that starts later
+/// than the picture (QuickTime / iPhone .MOV often has one) is glued to 0 wherever samples are counted (a raw decode,
+/// `atrim` by samples, `adelay`), so it plays that much early, or a cut piece runs that much long. It pads (or trims)
+/// the start to 0 and fills any hole with silence, as the player does. Every filter that takes a file's sound starts
+/// with it. Why: updates/2026-12-01 SYNC DRIFT - OPEN.
+pub fn from_zero(rate: usize) -> String {
+    format!("aresample={rate}:async=1:first_pts=0")
+}
+
+/// The decode's arguments after the input. One sound track: the first.
 fn decode_args(rate: usize) -> Vec<String> {
-    let af = "aresample=async=1:first_pts=0";
-    ["-map", "0:a:0", "-vn", "-af", af, "-ac", "1", "-ar", &rate.to_string(), "-f", "f32le", "-"].map(String::from).to_vec()
+    ["-map", "0:a:0", "-vn", "-af", &from_zero(rate), "-ac", "1", "-f", "f32le", "-"].map(String::from).to_vec()
 }
 
 /// Mono f32 samples at `rate` Hz (the waveform uses a lower rate than speech), sample 0 at the file's time 0.

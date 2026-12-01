@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn the_sound_starts_on_each_spans_first_frame_runs_its_length_and_fades_at_both_sides() {
         let g = sound_graph(&[span("/a.mov", 0.99, 2.01), span("/b.mov", 0.0, 0.5)], THIRTY);
-        assert!(g.contains("[1:a]aresample=48000,aformat=channel_layouts=stereo,asplit=1[u0];"), "{g}");
+        assert!(g.contains("[1:a]aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,asplit=1[u0];"), "{g}");
         assert!(g.contains("[u0]atrim=start=1.000000:duration=1.000000,asetpts=PTS-STARTPTS,apad=whole_dur=1.000000,afade=t=in:d=0.005000,afade=t=out:st=0.995000:d=0.005000[a0];"), "{g}");
         assert!(g.contains("[u1]atrim=start=0.000000:duration=0.500000,"), "{g}");
         assert!(g.ends_with("[a0][a1]concat=n=2:v=0:a=1[a]"), "{g}");

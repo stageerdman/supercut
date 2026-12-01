@@ -5,6 +5,7 @@
 //! picture and sound stay in step to the sample however many cuts there are.
 //! Why: updates/2026-11-30 CUT SPEED - OPEN/update v2.md.
 
+use crate::audio::from_zero;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
@@ -18,7 +19,7 @@ const RATE: u64 = 48_000;
 /// The short side of the preview's frame (never upscaled): sharp enough to judge a cut, quick to render.
 const SHORT_SIDE: u32 = 720;
 /// Bumped when the piece settings change, so an old cached piece is never reused.
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
 /// The quick preview after a cut holds the pieces within this many seconds of it (its join takes ~0.1 s).
 pub const WINDOW: f64 = 60.0;
 
@@ -194,7 +195,7 @@ pub fn piece_args(piece: &Piece, size: (u32, u32), enc: Encoder, out: &Path) -> 
     let vf = format!(
         "fps={FPS}:start_time=0,scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p,tpad=stop_mode=clone:stop_duration=0.2,trim=end_frame={n}"
     );
-    let af = format!("aresample={RATE},aformat=channel_layouts=stereo,apad,atrim=end_sample={}", n as u64 * RATE / FPS as u64);
+    let af = format!("{},aformat=channel_layouts=stereo,apad,atrim=end_sample={}", from_zero(RATE as usize), n as u64 * RATE / FPS as u64);
     let mut a: Vec<String> = QUIET.map(String::from).to_vec();
     // Several pieces render at once (preview/mod.rs): a couple of threads each shares the cores best.
     a.extend(["-threads".into(), "2".into()]);
@@ -252,7 +253,7 @@ pub fn cut_sound(cuts: &[Cut], fade: f64) -> String {
     for (k, src) in srcs.iter().enumerate() {
         let uses: Vec<usize> = (0..cuts.len()).filter(|&j| cuts[j].path == src.as_path()).collect();
         let outs: String = uses.iter().map(|j| format!("[u{j}]")).collect();
-        g += &format!("[{}:a]aresample=48000,aformat=channel_layouts=stereo,asplit={}{outs};", k + 1, uses.len());
+        g += &format!("[{}:a]{},aformat=channel_layouts=stereo,asplit={}{outs};", k + 1, from_zero(RATE as usize), uses.len());
     }
     for (j, c) in cuts.iter().enumerate() {
         let d = c.seconds;
@@ -355,7 +356,7 @@ mod tests {
         let hw = piece_args(p, (1280, 720), Encoder::Hardware, Path::new("/c/x.mov")).join(" ");
         assert!(hw.contains("-threads 2 -hwaccel videotoolbox -ss 1.000000 -i /a.mov -vf"), "decode on the media engine: {hw}");
         assert!(hw.contains(",trim=end_frame=30 -c:v h264_videotoolbox -b:v 3M -g 30 "), "{hw}");
-        assert!(hw.ends_with("-af aresample=48000,aformat=channel_layouts=stereo,apad,atrim=end_sample=48000 -c:a pcm_s16le -f mov /c/x.mov"), "{hw}");
+        assert!(hw.ends_with("-af aresample=48000:async=1:first_pts=0,aformat=channel_layouts=stereo,apad,atrim=end_sample=48000 -c:a pcm_s16le -f mov /c/x.mov"), "{hw}");
         assert!(!hw.contains("-frames:v"), "it drops the last 512 samples of sound: {hw}");
         let sw = piece_args(p, (1280, 720), Encoder::Software, Path::new("/c/x.mov")).join(" ");
         assert!(!sw.contains("videotoolbox") && sw.contains("-c:v libx264 -preset veryfast -crf 26 -g 30 "), "{sw}");
