@@ -40,7 +40,7 @@
   <div id="end"><div class="mark"><b>✦</b> Magic Cut</div><div class="line">Record messy. Post clean.</div></div>
 <script>
   const $ = (id) => document.getElementById(id);
-  const show = (el, on) => { el.style.display = on ? '' : 'none'; };
+  const show = (el, on) => { el.style.display = on ? 'block' : 'none'; };
   // spec: { cam: {k, tx, ty}, radius, ptr: {x, y, down, scale} | null, tip: {x, y, text} | null,
   //         foot: opacity 0..1, foot draft label, cap: text | null, sup: text | null, end: bool }
   window.paint = (s) => {
@@ -58,6 +58,7 @@
     if (s.cap) $('cap').firstElementChild.textContent = s.cap;
     show($('sup'), !!s.sup);
     if (s.sup) $('sup').firstElementChild.textContent = s.sup;
+    Object.assign($('sup').style, s.supTop ? { top: '56px', bottom: 'auto' } : { top: 'auto', bottom: '64px' });
     show($('end'), !!s.end);
   };
 </script>

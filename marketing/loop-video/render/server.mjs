@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = join(here, '../../..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.mp4': 'video/mp4' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.mp4': 'video/mp4', '.webm': 'video/webm' };
 
 export function serve(port = Number(process.env.PORT) || 3276) {
   const server = http.createServer(async (req, res) => {
@@ -16,7 +16,12 @@ export function serve(port = Number(process.env.PORT) || 3276) {
     if (!file.startsWith(root)) return res.writeHead(403).end();
     try {
       const body = await readFile(file);
-      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body);
+      const type = TYPES[extname(file)] ?? 'application/octet-stream';
+      const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? ''); // video seeks need ranges
+      if (!range) return res.writeHead(200, { 'content-type': type, 'accept-ranges': 'bytes' }).end(body);
+      const a = range[1] ? Number(range[1]) : 0;
+      const b = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
+      res.writeHead(206, { 'content-type': type, 'accept-ranges': 'bytes', 'content-range': `bytes ${a}-${b}/${body.length}` }).end(body.subarray(a, b + 1));
     } catch {
       res.writeHead(404).end();
     }
