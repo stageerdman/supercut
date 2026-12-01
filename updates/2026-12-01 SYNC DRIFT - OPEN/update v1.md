@@ -48,7 +48,11 @@ move sound. Each one throws away a late track's start delay:
 - [x] Phase 3 — long and variable-rate. Steady, late, variable-rate chains (source, proxy, preview + map, export),
   swap at offset 0 from a late recording, and a 20-minute late + VFR source: all within one frame, no build-up
   (~13 s in `npm run test:rust`). The swap auto-match case was dropped: periodic test beeps have no unique match.
-- [ ] Phase 4 — release.
+- [x] Phase 4 — release. 0.1.15 released with `npm run release -- 0.1.15`; live `latest.json` names 0.1.15.
+  `e2e-cloudflare-update.js 0.1.15`: the installed 0.1.13 found it at 0.7 s, pill told at 3.5 s, ready at 6.3 s,
+  reopened as 0.1.15, codesign valid (15.9 s). The first two tries right after the deploy timed out on the download
+  (no error logged; the same file then came down whole in 9.5 s). `npm run install-app` put this build in
+  /Applications for Start.
 
 ## Decisions
 - Judge sync against the app's own clock (frame timestamps of the file the player plays, sound decoded the way the
