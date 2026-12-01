@@ -200,7 +200,9 @@ fn a_stale_render_kills_its_running_ffmpeg_at_once() {
         render(&ff, &d.join("cache"), &want(&one_span(), SW, None), &|| wanted.load(Ordering::SeqCst), "test")
     });
     assert_eq!(made.unwrap_err(), AppError::PreviewStale);
-    assert!(started.elapsed() < std::time::Duration::from_secs(3), "killed, not waited out: {:?}", started.elapsed());
+    // The fake ffmpeg sleeps 30 s; well under that means it was killed, not waited out.
+    // 10 s leaves room for a machine busy with the rest of the suite.
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "killed, not waited out: {:?}", started.elapsed());
 }
 
 #[test]
