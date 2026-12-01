@@ -1,0 +1,7 @@
+# Large media stays out of git: the raw recording, rendered frames, masters and web files.
+footage/*.mov
+footage/*.mp4
+footage/*.webm
+footage/*.m4v
+render/work/
+render/out/
