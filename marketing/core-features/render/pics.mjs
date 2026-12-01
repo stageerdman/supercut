@@ -171,10 +171,15 @@ const PICS = {
       const w = seed.words[45];
       const atX = (520 - CARD_X) / this.k; // "um" centred at canvas x 520 in both cards
       this.view = { pps: 240 / this.k, t: (w.s + w.e) / 2, atX };
-      console.log('pic 2 view:', await pinView(app, this.view));
+      const got = await pinView(app, this.view);
+      // "um" is 4 s from the end: the app clamps the scroll, so it can't reach atX. The crop follows it instead.
+      const tl = await app.evaluate(() => { const b = document.getElementById('timeline').getBoundingClientRect(); return { x: b.x, r: b.right }; });
+      const track = { x: got.x - atX, y: 728, w: 1104 / this.k, h: 128 };
+      console.log('pic 2 view:', got, 'track crop x', track.x.toFixed(1), '..', (track.x + track.w).toFixed(1), 'timeline', tl);
+      if (track.x < tl.x || track.x + track.w > tl.r) throw new Error('pic 2: the track crop leaves the timeline');
+      this.view.atX = got.x; // re-pins after the click and the cut put "um" back here
       const line = { x: 1121, y: um.y - 2.25, w: 297, h: 24.5 };
       const padL = atX - (um.x + um.w / 2 - line.x);
-      const track = { x: 0, y: 728, w: 1104 / this.k, h: 128 };
       this.cards = layoutCards([
         { r: line, pad: { t: 12, b: 12, l: padL }, fill: await fillAt(app, line.x + 4, line.y + 2) },
         { r: track, pad: { t: 0, b: 0, l: 0 }, fill: await fillAt(app, 4, track.y + 4) },
