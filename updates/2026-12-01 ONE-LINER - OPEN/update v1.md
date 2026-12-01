@@ -34,6 +34,10 @@ and it's the same wording everywhere it appears (page, film's end super, DMG lin
 
 ## Status
 - 2026-12-01: Phases 1–2 done. Recommended shortlist of three in the shortlist file. Phase 3 next.
+- 2026-12-01: First-visitor test of all 15 (Columbo, reasoned, not observed): `marketing/one-liner/aha-test.md`.
+  Top 3: "Stumble all you want. Only your best take stays." · "Just talk. It cuts the stumbles and keeps your best
+  take." · "Record messy. Post clean." only with a subline (best kept as the film's pay-off). Proposes a 5-second
+  text-only test in place of the read-aloud check.
 
 ## Decisions
 - The value is the *outcome* (talk naturally → a clean video you can post), with trust (you check every cut) as the
