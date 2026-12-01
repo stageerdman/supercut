@@ -1,0 +1,75 @@
+<!doctype html>
+<!-- The feature pictures' stage: a 1200 x 960 black canvas holding one or two cards. Each card is a crop of the
+     real app (a screenshot of the running app, taken by pics.mjs at device scale 2k), placed at x = 96 and bleeding
+     off the right edge. pics.mjs calls window.paint(spec) once per frame. The only drawn things are the staged
+     overlays the spec names: picture 1's tooltip and picture 2's key cap. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1200px; height: 960px; overflow: hidden; background: #000; }
+  body { font-family: -apple-system, "SF Pro Text", "Inter", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  .card { position: absolute; left: 96px; right: 0; overflow: hidden; border-radius: 24px 0 0 24px;
+          box-shadow: 0 24px 64px rgba(0,0,0,.55); }
+  .card img { position: absolute; display: block; }
+  .card .edge { position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+                pointer-events: none; }
+  #tip { position: absolute; display: none; white-space: nowrap; color: #e8e8ea; background: #2a2b30;
+         border: 1px solid rgba(255,255,255,.14); box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  #tip i { position: absolute; left: 50%; top: 100%; width: 0; height: 0; transform: translateX(-50%);
+           border-style: solid; border-color: #2a2b30 transparent transparent transparent; }
+  #key { position: absolute; display: none; width: 96px; height: 96px; border-radius: 18px; box-sizing: border-box;
+         border: 1px solid rgba(255,255,255,.08); color: #F2F2F3; font-size: 44px; line-height: 94px; text-align: center; }
+</style>
+</head>
+<body>
+  <div id="cards"></div>
+  <div id="tip"><span></span><i></i></div>
+  <div id="key">⌫</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  // spec: { cards: [{ top, height, fill, img: dataURL | null, ix, iy, iw, ih }],
+  //         tip: { cx, bottom, text, k, opacity } | null, key: { cx, cy, opacity, pressed } | null }
+  // Cards are only rebuilt when their count changes; an img only reloads when its data changes.
+  window.paint = async (s) => {
+    const box = $('cards');
+    while (box.children.length < s.cards.length) {
+      const c = document.createElement('div');
+      c.className = 'card';
+      c.innerHTML = '<img><div class="edge"></div>';
+      box.append(c);
+    }
+    while (box.children.length > s.cards.length) box.lastChild.remove();
+    const loads = [];
+    s.cards.forEach((c, i) => {
+      const el = box.children[i];
+      Object.assign(el.style, { top: `${c.top}px`, height: `${c.height}px`, background: c.fill });
+      const img = el.querySelector('img');
+      Object.assign(img.style, { left: `${c.ix}px`, top: `${c.iy}px`, width: `${c.iw}px`, height: `${c.ih}px` });
+      if (c.img && img.dataset.key !== c.key) {
+        img.dataset.key = c.key;
+        img.src = c.img;
+        loads.push(img.decode());
+      }
+    });
+    const tip = $('tip');
+    tip.style.display = s.tip ? 'block' : 'none';
+    if (s.tip) {
+      const { k } = s.tip;
+      tip.firstElementChild.textContent = s.tip.text;
+      Object.assign(tip.style, { fontSize: `${11 * k}px`, lineHeight: `${14 * k}px`, padding: `${4 * k}px ${8 * k}px`,
+                                 borderRadius: `${6 * k}px`, opacity: s.tip.opacity });
+      const a = tip.querySelector('i');
+      a.style.borderWidth = `${5 * k}px ${5 * k}px 0 ${5 * k}px`;
+      const w = tip.offsetWidth, h = tip.offsetHeight;
+      Object.assign(tip.style, { left: `${s.tip.cx - w / 2}px`, top: `${s.tip.bottom - 5 * k - h}px` });
+    }
+    const key = $('key');
+    key.style.display = s.key ? 'block' : 'none';
+    if (s.key) Object.assign(key.style, { left: `${s.key.cx - 48}px`, top: `${s.key.cy - 48}px`, opacity: s.key.opacity,
+                                          background: s.key.pressed ? '#17181B' : '#212328' });
+    await Promise.all(loads);
+  };
+</script>
+</body>
+</html>
