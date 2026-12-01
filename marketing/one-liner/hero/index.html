@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Magic Cut: Stumble all you want. Only your best take stays.</title>
+<meta name="description" content="Magic Cut cuts the ums, pauses and restarts out of your talking video and keeps the take you got right. You check every cut before you post.">
+<meta name="theme-color" content="#000000">
+<style>
+  :root { --ink: #f5f5f7; --dim: #86868b; --line: rgba(255,255,255,.10); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; color: var(--ink); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; min-height: 100vh; min-height: 100dvh;
+    display: flex; flex-direction: column;
+  }
+  header { padding: 28px clamp(24px, 5vw, 72px) 0; font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
+  .hero {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: clamp(24px, 4vh, 56px) clamp(24px, 5vw, 72px) clamp(32px, 6vh, 72px);
+    width: 100%;
+  }
+  h1 {
+    margin: 0; font-weight: 700; letter-spacing: -.035em; line-height: 1.05;
+    font-size: clamp(36px, min(5.2vw, 8vh), 88px);
+  }
+  h1 span { display: block; text-wrap: balance; }
+  h1 .mess { color: var(--dim); }
+  p {
+    margin: clamp(16px, 2.4vh, 28px) auto 0; max-width: 34em; color: var(--dim); text-wrap: balance;
+    font-size: clamp(17px, 1.35vw, 21px); line-height: 1.45; letter-spacing: -.005em;
+  }
+  p strong { color: var(--ink); font-weight: 600; }
+  figure {
+    margin: clamp(32px, 5vh, 56px) 0 0; position: relative;
+    width: min(1200px, 100%, max(640px, calc((100vh - 460px) * 16 / 9)));
+  }
+  video {
+    display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #111;
+    border-radius: 18px; box-shadow: 0 0 0 1px var(--line), 0 40px 120px -40px rgba(255,255,255,.08);
+  }
+  button {
+    position: absolute; right: 14px; bottom: 14px;
+    width: 40px; height: 40px; border-radius: 20px; border: 0; padding: 0;
+    background: rgba(0,0,0,.35); color: #fff; cursor: pointer;
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    display: grid; place-items: center; opacity: .8; transition: opacity .2s;
+  }
+  button:hover, button:focus-visible { opacity: 1; outline: none; }
+  svg { width: 18px; height: 18px; }
+  .on { display: none; }
+  button[aria-pressed="true"] .on { display: block; }
+  button[aria-pressed="true"] .off { display: none; }
+  @media (max-width: 860px) {
+    .hero { justify-content: flex-start; text-align: left; align-items: stretch; padding-top: 40px; }
+    h1 { font-size: clamp(36px, 10.5vw, 56px); }
+    h1 span { text-wrap: wrap; }
+    p { margin-left: 0; text-wrap: pretty; }
+    figure { width: 100%; margin-top: 32px; }
+    video { border-radius: 14px; }
+  }
+</style>
+</head>
+<body>
+<header>Magic Cut</header>
+<main class="hero">
+  <div>
+    <h1><span class="mess">Stumble all you want.</span> <span>Only your best take stays.</span></h1>
+    <p>Talk to camera and start over as often as you like. <strong>Magic Cut</strong> cuts the ums, pauses and false starts, and keeps the take you got right. You check every cut before you post.</p>
+  </div>
+  <figure>
+    <video id="v" autoplay muted loop playsinline preload="auto" poster="../../loop-video/web/magiccut-loop_poster.jpg" aria-label="Magic Cut product demo">
+      <source src="../../loop-video/web/magiccut-loop_1080p.webm" type="video/webm">
+      <source src="../../loop-video/web/magiccut-loop_1080p.mp4" type="video/mp4">
+    </video>
+    <button id="s" type="button" aria-label="Sound on" aria-pressed="false">
+      <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="m23 9-6 6M17 9l6 6"/></svg>
+      <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+    </button>
+  </figure>
+</main>
+<script>
+  const v = document.getElementById('v'), s = document.getElementById('s');
+  s.addEventListener('click', () => {
+    v.muted = !v.muted;
+    if (!v.muted) v.play();
+    s.setAttribute('aria-pressed', String(!v.muted));
+    s.setAttribute('aria-label', v.muted ? 'Sound on' : 'Sound off');
+  });
+</script>
+</body>
+</html>
