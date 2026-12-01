@@ -35,7 +35,10 @@ async function rig({ confirm = true, list = [card('a'), card('b'), card('c')], s
   const cards = () => nodes.grid.children;
   const button = (id) => nodes.grid.all().find((n) => n.dataset.card === id);
   const lock = (id) => nodes.grid.all().find((n) => n.dataset.lock === id);
-  const settle = () => new Promise((r) => setTimeout(r, 5));
+  // Two timer rounds: the delete's fade timer (fadeMs 0) is only set after the confirm and
+  // remove promises resolve, so one short timer could fire first on a busy machine.
+  const tick = () => new Promise((r) => setTimeout(r, 10));
+  const settle = async () => { await tick(); await tick(); };
   return { view, nodes, calls, cards, button, lock, settle, choose, text, menu: () => menu };
 }
 
