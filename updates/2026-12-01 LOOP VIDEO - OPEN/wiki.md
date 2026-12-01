@@ -1,0 +1,18 @@
+# Loop video — wiki
+
+Decisions and the reasons behind them. Durable, not status.
+
+- **Design for mute.** Web loops autoplay muted. A feature that needs sound (audio swap) can't be the story; the
+  struck transcript and captions have to carry it.
+- **One moment.** The film is built around one moment: the strikes and the timeline blocks landing together and the
+  length dropping. Every other shot leads to it or proves it.
+- **The loop seam is a jump cut.** Ending on the clean take and looping into the raw take in the same framing reads
+  as one more edit, the product's own language. A black frame or an end card at the seam would read as a restart.
+- **Real run, staged screen.** The UI is a replica (so every frame renders the same way and nothing glitches), but
+  every struck word, count and length comes from a real Magic Cut run on the footage shown. The replica stages the
+  app; it doesn't invent results.
+- **No speed claims.** Magic takes ~10 s to a few minutes on a real clip (`updates/2026-12-01 REAL VIDEO TEST`). We
+  show the result and never print a time.
+- **Private recordings are off-limits** as footage: the Meetings folder holds real calls.
+- **Headroom is not budget.** The board runs 28 s of a 30 s limit; the 2 s are there for timing fixes, not for a
+  fourth point.
