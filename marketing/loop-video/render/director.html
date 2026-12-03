@@ -1,67 +1,92 @@
 <!doctype html>
-<!-- The film's stage: the real app (src/index.html) in an iframe, framed like a window on black. frames.mjs calls
-     window.paint(spec) once per frame: camera, pointer, tooltip, supers, captions and the footage layer. -->
+<!-- The film's stage (storyboard v2): the real app (src/index.html) in an iframe, framed like a window on black.
+     frames.mjs calls window.paint(spec) once per frame: camera, window fade, the footage layer (the frozen raw frame
+     and the clean file's first frames, in the player's picture rect), the dim and the pause button, pointer and
+     press glow, supers. --overlays uses the same page for the caption and end-super layers. -->
 <html>
 <head>
 <meta charset="utf-8">
 <style>
   html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; }
-  body { font-family: -apple-system, "SF Pro Display", "Inter", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  body { font-family: "SF Pro Display", -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
   #win { position: absolute; left: 0; top: 0; width: 1440px; height: 900px; transform-origin: 0 0;
          border-radius: 10px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.08); }
   #app { position: absolute; inset: 0; width: 1440px; height: 900px; border: 0; }
-  #ptr { position: absolute; left: 0; top: 0; width: 22px; height: 33px; transform-origin: 0 0; pointer-events: none; display: none; }
-  #tip { position: absolute; display: none; padding: 4px 8px; font-size: 12px; color: #e8e8ea; background: #2a2b30;
-         border: 1px solid rgba(255,255,255,.14); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.45); white-space: nowrap;
-         font-family: -apple-system, system-ui, sans-serif; }
-  #foot { position: absolute; inset: 0; background: #1c2027; display: none; }
-  #foot .draft { position: absolute; left: 0; right: 0; top: 47%; text-align: center; color: #5d6370; font-size: 26px; letter-spacing: .02em; }
-  #cap { position: absolute; left: 0; right: 0; bottom: 70px; text-align: center; display: none; }
-  #cap span { display: inline-block; max-width: 1400px; padding: 8px 18px; font-size: 40px; font-weight: 600; color: #fff;
-              background: rgba(0,0,0,.55); border-radius: 10px; line-height: 1.3; }
-  #sup { position: absolute; left: 0; right: 0; bottom: 64px; text-align: center; display: none; }
-  #sup span { font-size: 64px; font-weight: 700; color: #F2F2F3; letter-spacing: -.01em;
-              text-shadow: 0 2px 24px rgba(0,0,0,.9), 0 0 4px rgba(0,0,0,.8); padding: 6px 26px; border-radius: 14px; background: rgba(10,10,12,.62); }
-  #end { position: absolute; left: 96px; bottom: 210px; display: none; }
+  #glow { position: absolute; display: none; border-radius: 8px; pointer-events: none;
+          box-shadow: 0 0 0 2px rgba(255,106,61,.9), 0 0 18px 6px rgba(255,106,61,.55); }
+  #ptr { position: absolute; left: 0; top: 0; width: 22px; height: 33px; transform-origin: 2px 2px; pointer-events: none; display: none; }
+  #foot { position: absolute; display: none; overflow: hidden; }
+  #foot img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #dim { position: absolute; inset: 0; background: #000; }
+  #btn { position: absolute; left: 830px; top: 410px; width: 260px; height: 260px; border-radius: 50%; display: none;
+         background: rgba(0,0,0,.45); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+         box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+  #btn i { position: absolute; top: 80px; width: 30px; height: 100px; border-radius: 8px; background: #fff; }
+  #btn i:first-child { left: 85px; } #btn i:last-child { left: 145px; }
+  #band { position: absolute; left: 0; right: 0; bottom: 0; height: 22%; display: none;
+          background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,.55)); }
+  #sup { position: absolute; left: 0; right: 0; bottom: 7%; text-align: center; display: none;
+         font-family: "SF Pro Display", -apple-system, sans-serif; font-size: 56px; font-weight: 600; color: #F2F2F3;
+         letter-spacing: -.005em; line-height: 1; }
+  #cap { position: absolute; left: 160px; right: 160px; bottom: 8%; text-align: center; display: none;
+         font-family: "SF Pro Text", -apple-system, sans-serif; font-size: 44px; font-weight: 600; color: #fff;
+         line-height: 1.25; text-shadow: 0 2px 12px rgba(0,0,0,.45); }
+  #end { position: absolute; left: 96px; bottom: 210px; display: none; text-shadow: 0 2px 16px rgba(0,0,0,.45); }
   #end .mark { font-size: 64px; font-weight: 700; color: #F2F2F3; letter-spacing: -.01em; }
   #end .mark b { color: #FF6A3D; font-weight: 700; }
-  #end .line { margin-top: 6px; font-size: 32px; font-weight: 500; color: #c9cbd1; }
+  #end .line { margin-top: 6px; font-family: "SF Pro Text", -apple-system, sans-serif; font-size: 32px; font-weight: 500; color: #dfe0e4; }
 </style>
 </head>
 <body>
   <div id="win">
     <iframe id="app" src="/src/index.html"></iframe>
+    <div id="glow"></div>
     <svg id="ptr" viewBox="0 0 22 33"><path d="M2 2 L2 26 L8 20.5 L12 30 L16 28.3 L12 19 L20 19 Z" fill="#000" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
-    <div id="tip"></div>
   </div>
-  <div id="foot"><div class="draft">DRAFT · footage pending</div></div>
-  <div id="cap"><span></span></div>
-  <div id="sup"><span></span></div>
+  <div id="foot"><img alt=""><div id="dim"></div></div>
+  <div id="btn"><i></i><i></i></div>
+  <div id="band"></div>
+  <div id="sup"></div>
+  <div id="cap"></div>
   <div id="end"><div class="mark"><b>✦</b> Magic Cut</div><div class="line">Record messy. Post clean.</div></div>
 <script>
   const $ = (id) => document.getElementById(id);
   const show = (el, on) => { el.style.display = on ? 'block' : 'none'; };
-  // spec: { cam: {k, tx, ty}, radius, ptr: {x, y, down, scale} | null, tip: {x, y, text} | null,
-  //         foot: opacity 0..1, foot draft label, cap: text | null, sup: text | null, end: bool }
+  // spec: { cam: {k, tx, ty}, win: opacity, foot: {src, x, y, w, h, dim} | null, btn: {a, s} | null,
+  //         ptr: {x, y, scale, down} | null, glow: {a, x, y, w, h} | null, sup: {text, a, dy} | null,
+  //         cap: text | null, end: bool }
   window.paint = (s) => {
     const win = $('win');
     win.style.transform = `matrix(${s.cam.k},0,0,${s.cam.k},${s.cam.tx},${s.cam.ty})`;
-    win.style.borderRadius = `${s.radius ?? 10}px`;
+    win.style.opacity = s.win ?? 1;
+    show(win, (s.win ?? 1) > 0);
     show($('ptr'), !!s.ptr);
     if (s.ptr) $('ptr').style.transform = `translate(${s.ptr.x - 2}px,${s.ptr.y - 2}px) scale(${s.ptr.scale * (s.ptr.down ? 0.88 : 1)})`;
-    show($('tip'), !!s.tip);
-    if (s.tip) Object.assign($('tip').style, { left: `${s.tip.x}px`, top: `${s.tip.y}px`, transform: `scale(${s.tip.scale})`, transformOrigin: '0 0' }), ($('tip').textContent = s.tip.text);
-    show($('foot'), s.foot > 0);
-    $('foot').style.opacity = s.foot;
-    $('foot').querySelector('.draft').style.opacity = s.footLabel ? 1 : 0;
+    show($('glow'), !!s.glow && s.glow.a > 0);
+    if (s.glow) Object.assign($('glow').style, { left: `${s.glow.x}px`, top: `${s.glow.y}px`, width: `${s.glow.w}px`, height: `${s.glow.h}px`, opacity: s.glow.a });
+    const foot = $('foot');
+    show(foot, !!s.foot);
+    if (s.foot) {
+      Object.assign(foot.style, { left: `${s.foot.x}px`, top: `${s.foot.y}px`, width: `${s.foot.w}px`, height: `${s.foot.h}px` });
+      const img = foot.querySelector('img');
+      if (!img.src.endsWith(s.foot.src)) img.src = s.foot.src;
+      $('dim').style.opacity = s.foot.dim ?? 0;
+    }
+    show($('btn'), !!s.btn && s.btn.a > 0);
+    if (s.btn) Object.assign($('btn').style, { opacity: s.btn.a, transform: `scale(${s.btn.s})` });
+    show($('band'), !!s.sup && s.sup.a > 0);
+    show($('sup'), !!s.sup && s.sup.a > 0);
+    if (s.sup) {
+      $('band').style.opacity = s.sup.a;
+      Object.assign($('sup').style, { opacity: s.sup.a, transform: `translateY(${s.sup.dy}px)` });
+      $('sup').textContent = s.sup.text;
+    }
     show($('cap'), !!s.cap);
-    if (s.cap) $('cap').firstElementChild.textContent = s.cap;
-    show($('sup'), !!s.sup);
-    if (s.sup) $('sup').firstElementChild.textContent = s.sup;
-    Object.assign($('sup').style, s.supTop ? { top: `${s.supY ?? 56}px`, bottom: 'auto' } : { top: 'auto', bottom: '64px' });
-    $('sup').style.transform = s.supX ? `translateX(${s.supX - 960}px)` : ''; // supX: the super's centre on screen
+    if (s.cap) $('cap').textContent = s.cap;
     show($('end'), !!s.end);
   };
+  // Resolves once the footage layer's image has decoded (frames.mjs waits on it before each screenshot).
+  window.footReady = () => { const img = $('foot').querySelector('img'); return !img.src || img.complete ? Promise.resolve() : img.decode().catch(() => {}); };
 </script>
 </body>
 </html>

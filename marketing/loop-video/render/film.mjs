@@ -44,13 +44,24 @@ export const STOP = { dimFrom: 3.7, dimMs: 0.15, dim: 0.25, btnIn: 3.75, btnInMs
 // Beat 7: the clean file grows out of the player while the window falls away.
 export const GROW = [CLEAN_AT, APP_TO];
 
-// The app's camera: k = zoom on the 1440x900 app, centred on app point (cx, cy). 'wide' is the whole window.
-// Named targets (toolbar, timeline, transcript) are resolved from the app's layout in frames.mjs.
+// The app's camera: k = zoom on the 1440x900 app window, centred on app point (cx, cy) (layout.mjs measured the
+// rects). 'player' puts the player's picture (72,52 976x632) exactly where the footage sits full screen (FOOT).
+const PK = 1920 / 976;
+export const TARGETS = {
+  player: { k: PK, cx: 960 / PK + 72, cy: (540 + 24) / PK + 52 },
+  wide: { k: 1.15, cx: 720, cy: 450 }, // the whole window
+  toolbar: { k: 1.8, cx: 907, cy: 300 }, // the status line and ✦ Magic Cut, top right
+  // All 8 cut blocks (app x 16-1297) and the length readout, above the super band. ~2x can't hold all 8: 1.45x.
+  timeline: { k: 1.45, cx: 670, cy: 880 - 290 / 1.45 },
+  transcript: { k: 2.6, cx: 1280, cy: 220 }, // the lines that hold cuts (app y 121-290)
+};
 export const CAM = [
-  { at: 3.7, to: 'wide' },
-  { from: 6.9, at: 7.5, to: 'toolbar' }, // glide 600 ms
+  { at: 3.7, to: 'player' },
+  { from: 5.2, at: 6.0, to: 'wide' }, // beat 3: the frame drops into the player
+  { from: 6.9, at: 7.5, to: 'toolbar' }, // glides 600 ms
   { from: 9.0, at: 9.6, to: 'timeline' },
   { from: 12.0, at: 12.6, to: 'transcript' },
+  { from: 15.0, at: 15.8, to: 'player' }, // beat 7: the player grows out to full screen
 ];
 
 // Beat 4: the press. Beat 5: the cuts land. Beat 6: the words vanish.
@@ -58,7 +69,7 @@ export const EV = {
   open: 3.699, // the project is open before the window fades up (not seen)
   ptrIn: 6.2, ptrRest: 7.7, // drift in from lower right, rest on ✦ Magic Cut
   magic: 8.0, glowMs: 0.25, // press (120 ms) + soft coral glow
-  done: 8.9, // the run answers (its result is hidden until the cuts land)
+  done: 9.3, // the run answers mid-glide, toolbar off screen (its result is hidden until the cuts land)
   cutsFrom: 9.7, cutsTo: 11.0, // the cuts land left to right; the readout counts down in step
   vanishFrom: 12.7, vanishStep: 0.15, fadeMs: 0.2, closeMs: 0.2,
 };
