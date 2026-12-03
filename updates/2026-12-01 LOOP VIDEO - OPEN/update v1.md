@@ -89,4 +89,5 @@ clean time. Everything else in the film leads to that moment or proves it.
   redeploys `magiccut-demo` with the same file names.
 
 ## Next
-Shutter lands v2 and redeploys; Steve re-checks shots 4, 5 and 7 on the live URL.
+Superseded by `update v2.md` (2026-12-03): new story beats, pacing and final footage. The v1 polish fixes for shots
+5 and 7 no longer apply (those shots are cut).

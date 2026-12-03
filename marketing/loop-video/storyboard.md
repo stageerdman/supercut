@@ -1,143 +1,127 @@
 # Magic Cut — the loop video
 
-Storyboard v1 · Steve · 2026-12-01 · Builds and renders: Shutter.
-Plan and phase checks: `updates/2026-12-01 LOOP VIDEO - OPEN/update v1.md`. Decisions: `wiki.md` in the same folder.
+Storyboard **v2** · Steve · 2026-12-03 · Builds and renders: Shutter.
+Plan and phase checks: `updates/2026-12-01 LOOP VIDEO - OPEN/update v2.md`. Decisions: `wiki.md` in the same folder.
+v1 (live today, 29.5 s, 9 shots) is in git history.
 
 ## The idea
-**Record messy. Post clean.**
+**Record messy. Post clean.** Headline on the site: *Stumble all you want. Only your best take stays.*
 
-A creator talks to camera the way people really do: a false start, an "um", "sorry, let me start again". One press
-of ✦ Magic Cut and the mess is struck out of the transcript and the timeline at once. The best take stays. You check
-the cuts in a rhythm, export, and the clean video plays full screen. Then the loop starts again on the messy take,
-and the whole thing is a joke that repeats well.
+He talks to camera, stumbles — "So today I wanna, mm, sorry—" — and we **stop him**: the frame freezes, a big pause
+button lands in the middle. The frozen frame drops into Magic Cut. One press of ✦ Magic Cut. The timeline cuts
+itself. The mistakes vanish from the transcript. Then the clean video plays full screen, and the loop starts the
+mess again.
 
-**Who it's for:** a solo creator on a MacBook who records in the evening and wants to post the same night. They know
-CapCut and Descript. They're tired of scrubbing for their own mistakes.
+**Who it's for:** a solo creator scrolling on a phone, sound off, thumb ready to swipe. They give us one second to
+understand each thing they see, and they leave the moment something is a blur.
 
-**The one thing they remember:** *I can just talk. It keeps the best take.*
+**The one thing they remember:** *I just talk. One press, the mistakes are gone.*
 
-**The astonishing moment (shot 4):** coral strikes run down the transcript while coral blocks land on the timeline
-in the same order, and the length counts down from the raw time to the clean time. Every other shot leads to it or
-proves it.
+## Pacing: the rules every beat obeys
+Short-form viewers want **punch, not speed.** Punch is one clear thing per beat, landing on time. Speed is too many
+things too soon, and that's what made v1 feel like a blur.
 
-## Three points, nothing else
-1. **It cuts the mess.** (Magic Cut, `design/ai-slot.md`, `design/magic-trace.md`)
-2. **It keeps your best take.** (Magic's "earlier take" cuts, `design/main-screen.md` §8)
-3. **You check every cut, then post.** (Cut review v4, `design/cut-review.md`; Export, `design/export.md`)
+1. **One thing to look at per beat.** The camera takes the eye there; nothing else moves.
+2. **Text or an action on screen: at least 1.5 s.** A short super is read in ~0.6 s after the eye finds it (~0.3 s);
+   the rest is the beat landing. **A camera move: at least 0.8 s,** never shorter than the eye can follow.
+3. **Every beat ends on a hold** of at least 0.8 s after its action is done. The hold is where it sinks in.
+4. **Glides inside the app, hard cuts only on footage.** All app beats are one continuous take with eased camera
+   moves (600 ms, ease-in-out). A hard cut to a 2.5× close-up makes people hunt for where they are; a glide doesn't.
+5. **Fast where it's a list, slow where it's a result.** The six cuts land quickly one after another (a rhythm you
+   feel); the clean transcript and the clean video take their time.
+6. **The hook is in the first 2 s:** a face, talking, and a visible stumble. No logo, no title, no app first.
 
-Cut on purpose, for this film: audio swap (it needs sound, the loop is muted), notes, snapping, rules, fixing words,
-opening and transcribing (waiting isn't a story), any printed speed claim (a real run takes ~10 s to a few minutes;
-we show the result, never a time). They belong to the core-features goal.
-
-## Rules for the whole film
-- **Made to work on mute.** The web plays it muted. Captions and the struck transcript carry the story. Sound
-  (the speaker, quiet UI ticks) is a bonus for anyone who unmutes. No music.
-- **Hard cuts between shots, on the beat.** The only continuous move is shot 8, where the player grows to full
-  screen. Each app shot gets a slow push-in of 2 % over its length (ease-in-out) so nothing is ever dead still.
-- **Real cuts in the film itself.** The clean video at the end is the app's real cut of the raw recording, jump cuts
-  and all. The review shot's verdicts land on real joins.
-- **Honest.** Every struck word, cut count and length on screen comes from a real Magic Cut run on the footage we
-  show (Phase 2). The replica only stages what the app really does.
-- **Seamless loop.** The film ends on the clean take, full screen, and loops into the raw take, full screen, in the
-  same framing, light and grade. That seam is a jump cut, the film's own language, so it doesn't read as a seam.
-  No end card at the seam, no fade to black, no caption on the last or first 0.3 s.
+## Rules for the whole film (unchanged from v1)
+- **Made to work on mute.** Captions, the pause button, the strikes and the vanishing words carry it. Voice and two
+  quiet UI ticks are a bonus for anyone who unmutes. No music.
+- **Honest.** Every cut on the timeline and every word that vanishes is a real cut that makes the final footage
+  (Phase 2 of the plan). The app is the real app (`src/`) fed the real data. Two film-only effects, both
+  clearly "camera", not app features: the pause button over the footage, and the struck words folding away (the
+  app strikes them; the fold shows the result the export really gives). No speed or time claim is printed.
+- **Seamless loop.** It ends on the clean take and loops into the raw take, full screen, same framing and grade: one
+  more jump cut. No end card, no fade, no caption in the last or first 0.3 s.
 
 ## Look
-- **Canvas:** 16:9. Backdrop `#000`. The app window floats centred at **78 % of the frame width**, top edge at 7 %
-  of the height, macOS window shadow only, radius 10. The free band under the window is where supers sit.
-- **The app:** a staged HTML replica of the real editor, dark, built only from `design/visual-system.md` tokens
-  (`bg #0E0F11`, `surface #17181B`, `raised #212328`, text `#F2F2F3` / `#9EA1A8`, accent coral `#FF6A3D`, ok green
-  `#34C759`). Magic's cuts are coral hatch at 45 % on the timeline and coral strike-through in the transcript.
-  Window ≈ 1440 × 900 pt, transcript panel 320 pt, so the transcript is large enough to read in a 1080 p video.
-- **Type:** one family, SF Pro (the app's own), rendered by the Mac's system font; no font file is shipped.
-  - Supers: SF Pro Display Semibold, 52 px at 1080 p, `#F2F2F3`, centred in the band under the window, one line.
-    In 200 ms (fade + 8 px rise), out 160 ms (fade). At most one on screen.
-  - Captions on full-screen footage: SF Pro Text Semibold, 40 px at 1080 p, white, centred, 8 % from the bottom,
-    soft shadow `0 2 12 rgba(0,0,0,.45)`, no box, at most 2 lines, cut with the speech (no fades).
-- **Pointer:** the standard macOS arrow at 1.5× (it must read at 1080 p), moving on eased curves (no straight
-  robotic lines, no overshoot), click = 120 ms press. It exists only in shots 3, 5, 6 and 7.
-- **Motion:** the app's own: 120 ms for presses and hovers, 200 ms for things that move (timeline framing, the
-  review bar). Nothing bounces.
+- **Canvas:** 16:9, 1920×1080 at 60 fps (master as v1). Backdrop `#000`.
+- **Footage framing:** both files are 1708×1106. Scale to 1920 wide and crop to 1080 high, taking most of the crop
+  from the bottom so the head keeps its headroom. **Identical crop for the raw beat and the clean beat.**
+- **The app:** the real app as in v1, window 1440×900 pt, its tokens only (coral `#FF6A3D` cuts, `#9EA1A8` struck
+  words).
+- **Type:** SF Pro only.
+  - Supers: SF Pro Display Semibold 56 px, `#F2F2F3`, centred, 7 % from the bottom, on a soft black gradient
+    (transparent → 55 % over the bottom 22 % of the frame) so they read over the app or footage. In 200 ms (fade + 8
+    px rise), out 160 ms. One at a time. **Every app framing keeps its action out of the bottom 22 %.**
+  - Captions (footage only): SF Pro Text Semibold 44 px, white, centred, 8 % from the bottom, shadow
+    `0 2 12 rgba(0,0,0,.45)`, max 2 lines, cut with the speech.
+- **The pause button:** a circle 260 px across at 1080p (a quarter of the frame height), dead centre. Fill
+  `rgba(0,0,0,.45)` with a 16 px backdrop blur, hairline ring `rgba(255,255,255,.25)`. Two white bars, 30×100 px,
+  30 px apart, radius 8. In: fade + scale 0.9 → 1.0 in 180 ms, ease-out. Out: fade 200 ms. Nothing bounces.
+- **Pointer:** macOS arrow at 1.5×, eased curves, press = 120 ms. **Only in beat 4.**
+- **Motion:** camera glides 600 ms ease-in-out; UI presses 120 ms; things landing 200 ms.
 
 ## The footage
-One person, chest-up, talking to camera, soft window light, plain warm background, eyes to lens. Locked-off camera
-(same framing in every take; that's what makes the jump cuts and the loop seam clean). 4K if possible, at least
-1080 p, 30 fps or more. English.
+- **Raw:** `marketing/loop-video/footage/raw.mov` (43.6 s, the user, recorded for v1). Beat 1 uses source
+  **17.30–21.00 s**: "So today I wanna mm sorry," (Parakeet's words, `render/data/words.json`).
+- **Clean (new):** `marketing/loop-video/footage/raw – cut.mp4`, the user's final cut, **10.13 s**, same camera.
+  Expected words (Shutter confirms by transcribing): *"So today I wanna show you how I edit a whole video in one
+  evening. The trick is I don't edit, I just talk. And then I let it cut."* Captions use whatever it really says.
+- The last four words stay the film's quiet surprise: he tells you what just happened, and the loop shows it again.
 
-**The raw script** (record it in one go, mistakes included, as written; keep talking ~2–3 minutes after it so the
-real run has a real recording to cut and a length worth showing):
+## Beats
+Times in film seconds. **Total 25.13 s** (raw beat 3.70 + 11.30 of stop and app + clean file 10.13). Under the 30 s
+limit with 4.9 s spare. The spare is for fixing timing, not for adding a beat.
 
-> So today I want to— um— sorry. Let me start again.
-> So today I want to show you how I edit a whole video… in one evening.
-> *(3 s pause, looks down at notes)*
-> The trick is— no. Okay. The trick is, I don't edit. I just talk.
-> And then I— uh— I let it cut.
-> *(…keeps talking naturally, with a few more ums and one more restarted sentence)*
+| # | Time | Length | Beat | What we see | Words on screen | Out |
+|---|---|---|---|---|---|---|
+| 1 | 0.00–3.70 | 3.70 | **The mess** | Raw take full screen. He starts, stumbles, "mm", winces, "sorry," | Caption 0.30–3.70: "So today I wanna mm sorry," | Freeze on the last frame |
+| 2 | 3.70–5.20 | 1.50 | **Stop.** | The frame freezes on "sorry,"; it dims to 75 % in 150 ms. 3.75: the pause button lands dead centre (180 ms). Hold. 5.00–5.20: the button fades | The caption stays frozen with the frame until 5.00 | Continuous |
+| 3 | 5.20–6.00 | 0.80 | **Into the app** | The frozen frame shrinks into the app's player (800 ms, ease-in-out) while the window fades up around it from black. Same frame, now paused in the player. The reverse of beat 7 | — | Continuous |
+| 4 | 6.00–9.00 | 3.00 | **One press** | 6.00–6.90 wide: the whole window, transcript full of the mess ("mm", "sorry", the restart). The pointer drifts in from lower right at 6.20. 6.90–7.50: the camera glides to 1.8× on the toolbar's right end. 7.70 the pointer rests on ✦ Magic Cut; 8.00 press (120 ms) with a 250 ms soft coral glow; the status line shows the app's own "Choosing the best takes…". Hold to 9.00 | Super 6.30–8.80: **"One press."** | Glide |
+| 5 | 9.00–12.00 | 3.00 | **It cuts the video** | 9.00–9.60: glide down to the timeline at ~2×, framing the spoken part (all cuts visible). 9.70–11.00: the cuts land left to right, one every 260 ms, each a coral hatched block (200 ms in). The length readout counts down in step, from the raw length to the cut length (the app's real numbers, ease-out). 11.00–12.00 hold | Super 9.40–11.90: **"Every stumble, cut."** | Glide |
+| 6 | 12.00–15.00 | 3.00 | **The words vanish** | 12.00–12.60: glide to the transcript at ~2×, framing the lines that hold cuts. They're already struck (the cut happened in beat 5). 12.70–13.60: top to bottom, 150 ms apart, each struck run fades out (200 ms) and its line closes up (200 ms ease-out). 13.60–15.00: hold on the clean text, readable | Super 12.80–14.90: **"Only your best take stays."** | Glide |
+| 7 | 15.00–15.80 | 0.80 | **Out of the app** | The clean video starts in the player at 15.00 (with its sound) and the player grows to fill the frame (800 ms, ease-in-out) as the window falls away into black | — | Continuous |
+| 8 | 15.80–25.13 | 9.33 | **Clean** | The user's final cut plays on, full screen: real jump cuts, unbroken energy | Captions from its real words, cut with speech, the last ending ≥ 0.3 s before 25.13. End super bottom-left 20.80–24.30: **✦ Magic Cut** / *Record messy. Post clean.* | Jump cut to frame 0. Loop |
 
-**The clean line it must become** (Magic keeps the last take, cuts the fillers and the pause):
-
-> So today I want to show you how I edit a whole video in one evening. The trick is, I don't edit. I just talk.
-> And then I let it cut.
-
-The last four words are the film's quiet surprise: the speaker tells you what just happened, and the loop shows
-it happening again.
-
-**Where it comes from** (Shutter decides in Phase 2, in this order):
-1. A real person records the script (the user, or someone they choose). Best by far: real lips, real mistakes.
-   This needs the user, so ask them once, with the script, before anything else.
-2. A licensed stock talking-head clip (free commercial licence, e.g. Pexels / Mixkit) whose real speech has natural
-   fillers and a restart. Then the captions and transcript are that clip's real words, not our script, and the clean
-   line above is replaced by whatever its real best take is.
-3. Never: the user's recordings in `~/Documents/Recordings/Meetings` (private calls), a generated face, or captions
-   that don't match the lips.
-
-If the real run doesn't cut exactly the clean line above, **we show what it really cut**, not the script.
-
-## Shot by shot
-Times in seconds; 60 fps master. Total **28.0 s** (2 s under the limit, kept as headroom, not to be spent).
-
-| # | Time | Shot | What we see | On screen (words) | Cut out |
-|---|---|---|---|---|---|
-| 1 | 0.00–3.00 | **The mess.** Full-screen footage | The raw take 1. The speaker starts, stumbles, winces a little | Caption: "So today I want to— um— sorry." | Hard cut on "sorry" |
-| 2 | 3.00–4.50 | **Where we are.** Wide: the whole app window on black | Same frame, now paused in the app's player. Transcript panel full of the raw words, the "um" and "sorry" plainly there. One long timeline, no cuts yet. Readout shows the raw length. Toolbar right: ✦ Magic Cut (filled coral) | App UI only | Hard cut |
-| 3 | 4.50–6.00 | **The press.** Close-up (≈ 2.5×) on the toolbar's right end | The pointer glides in from lower left, rests 0.2 s, presses ✦ Magic Cut (120 ms). The button becomes the quiet "Magic ✕" pill; status line: "Choosing the best takes…" | App UI only | Hard cut on the release |
-| 4 | 6.00–10.50 | **The moment.** Medium: transcript panel (right) and timeline (bottom), player's edge in frame | 6.3: coral strikes start down the transcript, one cut every ~60 ms, top to bottom. In step, coral hatched blocks land on the timeline left to right, each the same cut. The readout counts down from the raw length to the clean length (odometer, 1.8 s, ease-out). 8.6: the status line settles on the real result, e.g. "38 cuts · 3:12 → 1:58". Hold to 10.5 | Super 7.2–10.3: **"Every stumble, cut."** | Hard cut |
-| 5 | 10.50–12.50 | **The best take.** Macro on two transcript lines | "So today I want to ~~— um — sorry. Let me start again. So today I want to~~ show you how I edit…". The pointer hovers the strike; the app's tooltip: "Magic: earlier take". The kept words are bright, the struck ones `#9EA1A8` with a coral line | Super 10.8–12.3: **"Your best take, kept."** | Hard cut |
-| 6 | 12.50–16.50 | **You check it.** Medium-wide: player, the review bar under it, timeline | 12.6: pointer presses **Review cuts**. The review bar appears under the player (never over the video). The timeline zooms to frame cut 1 (200 ms); the player plays the join, a real jump cut. ✓ pressed at 13.5, 14.6, 15.7: each time a green check lands on that cut in the timeline, the counter steps "1 of 38" → "2 of 38" → "3 of 38", the timeline frames the next cut and the player shows the next real join | Super 13.0–16.3: **"Every cut, your call."** | Hard cut |
-| 7 | 16.50–18.00 | **Export.** Close-up on the toolbar right | Pointer presses **Export**; the small popover (Best · Export) opens 120 ms; Export pressed; the button's progress fills (staged fast, 0.6 s) and reads done | App UI only | Hard cut |
-| 8 | 18.00–18.70 | **Out of the app.** Wide; one continuous move | The player starts the clean video, and its rectangle grows to fill the frame (700 ms, ease-in-out) while the rest of the window falls away into the black. The film's only camera move | — | Continues |
-| 9 | 18.70–28.00 | **Clean.** Full-screen footage | The clean cut plays: real jump cuts on the real joins, the speaker's energy now unbroken | Captions, cut with speech: "So today I want to show you how I edit a whole video in one evening." · "The trick is, I don't edit." · "I just talk." · "And then I let it cut." Super, bottom-left over the footage, 22.0–26.8: **✦ Magic Cut** (coral sparkle, wordmark in `#F2F2F3`) and under it, smaller, **"Record messy. Post clean."** | Last frame: jump cut into frame 0 (shot 1). Loop |
+### Why each length
+- **Beat 1, 3.7 s:** the stumble needs its whole arc (start, "mm", the wince, "sorry") or there's no joke. It is
+  also the hook.
+- **Beat 2, 1.5 s:** the pause button is the funniest frame in the film. Under a second it reads as a glitch; 1.5 s
+  reads as "we stopped him."
+- **Beats 4–6, 3.0 s each:** each has one action (press / cuts land / words vanish) plus a super. 0.6 s glide + ~1.3
+  s action + ≥ 0.8 s hold. Three equal beats make a rhythm the viewer can feel.
+- **The six cuts at 260 ms apart (1.3 s):** slow enough to count as separate cuts, fast enough to feel automatic.
+- **Beat 8, 9.3 s:** the payoff. It's the user's own clean take, so it runs at its own length, uncut by us.
 
 ### Frame 0 and the last frame
-- **Frame 0:** raw take 1, full screen, the speaker a breath before "So", mouth closed, no caption yet (the first
-  caption appears at 0.3 s).
-- **Last frame (27.98 s):** the clean take, full screen, a beat after "…let it cut.", mouth closed, no caption (the
-  last caption ends at 27.7 s), the super gone since 26.8 s.
-- Same framing, same exposure and grade. The loop seam is one more jump cut.
+- **Frame 0:** raw at 17.30 s, a breath before "So", mouth closed, no caption (it appears at 0.30).
+- **Last frame (25.12 s):** the clean file's last frame, a beat after "…let it cut.", mouth closed, no caption, end
+  super gone since 24.30. If the file ends mid-word or with a mouth open, Shutter trims the end (the film gets
+  shorter, never longer) and tells Steve.
 
 ### Every word on screen
-Supers: "Every stumble, cut." · "Your best take, kept." · "Every cut, your call." · "✦ Magic Cut" · "Record messy.
-Post clean."
-Captions: the speaker's own words (shot 1 and 9).
-App UI: the real app's labels only, from the real run ("Choosing the best takes…", "Magic: earlier take",
-"Review cuts", "N of 38", the result line, "Export"). Nothing invented.
+Supers: "One press." · "Every stumble, cut." · "Only your best take stays." · "✦ Magic Cut" · "Record messy. Post
+clean."
+Captions: his own words (beats 1–2 and 8).
+App UI: the real app's labels and numbers only ("✦ Magic Cut", "Choosing the best takes…", the length readout).
+
+### Cut from v1, on purpose
+Best-take macro with the hover tooltip, Review cuts and its ✓ rhythm, Export popover and progress. All real; all
+slowed the story. The site's feature section tells those.
 
 ## Sound (for whoever unmutes)
-The speaker's voice in shots 1 and 9 (in shot 9, the real clean audio, joins as the app made them). In the app shots,
-silence under three quiet UI ticks: the Magic press, each ✓, the Export press. No music, no whooshes.
-Loudness about −16 LUFS; voice clean, no room boom.
+Beat 1: his voice, cut hard at the freeze (30 ms fade so it doesn't click). Beat 2: one soft tick as the pause button
+lands. Beat 4: one quiet tick on the press. Silence in beats 3, 5, 6. Beats 7–8: the clean file's own audio from
+15.00. About −16 LUFS. No music, no whooshes.
 
 ## Deliverables
-- **Master:** 3840 × 2160, 60 fps, ProRes 422 (or lossless PNG frames), kept out of git.
-- **Web:** H.264 MP4, 1920 × 1080, 60 fps, `faststart`, **≤ 8 MB**; plus an HEVC or AV1 file if smaller at the same
-  look. Poster: frame 0 as a JPEG.
-- **Page:** only the video, centred on black, `autoplay muted loop playsinline`, poster set, sized to fit any screen
-  without cropping. A small unmute control may sit bottom-right, nothing else on the page.
-- **URL:** on the project's Cloudflare under erdman.xyz (e.g. `magiccut.erdman.xyz/demo`).
+As v1, same file names so the live page needs no change: `web/magiccut-loop_1080p.mp4` (H.264, 60 fps, faststart,
+≤ 8 MB), `.webm`, `magiccut-loop_poster.jpg` (frame 0), plus `../magiccut-loop_1080p.mov`. Redeploy
+`magiccut-demo` (https://magiccut-demo.erdman.xyz/).
 
 ## How we'll judge it
-- Watched muted, three loops, by someone who's never seen the app: they can say "it cut the mistakes and kept the
-  good take". If they can't, the film fails, however pretty.
-- No shot holds a word that isn't on the list above. No frame shows a fallback font, a dropped frame, a pointer
-  jump, a caption that disagrees with the lips, or a number the real run didn't produce.
-- You can't find the loop seam without being told where it is.
+- Muted, on a phone, three loops, by someone who's never seen it: they say "he messed up, they paused it, one
+  button cut the mistakes, and it played clean." Nobody says any part was too fast.
+- At every beat's mid-point, a still shows its one thing clearly, with nothing (super, pointer, button) covering it.
+- No word on screen that isn't listed above. No frame with a fallback font, a dropped frame, or a caption that
+  disagrees with his lips.
+- You can't find the loop seam without being told.

@@ -14,5 +14,18 @@ Decisions and the reasons behind them. Durable, not status.
 - **No speed claims.** Magic takes ~10 s to a few minutes on a real clip (`updates/2026-12-01 REAL VIDEO TEST`). We
   show the result and never print a time.
 - **Private recordings are off-limits** as footage: the Meetings folder holds real calls.
+- **Punch, not speed (v2).** v1's 1.0–1.6 s shots read as a blur. A beat with text or an action needs ≥ 1.5 s, a
+  camera move ≥ 0.8 s, and every beat ends on a ≥ 0.8 s hold. Make lists fast (the cuts landing) and results slow
+  (the clean transcript, the clean video).
+- **Glide inside the app, cut on footage (v2).** A hard cut to a 2.5× close-up makes viewers hunt for where they
+  are. One app take with eased camera glides keeps the eye in place.
+- **One thing at a time (v2).** v1 showed strikes and timeline together; v2 shows the timeline cutting, then the
+  words vanishing, each in its own zoom.
+- **Film-only effects must look like camera, not app (v2).** The pause button over the footage and the struck words
+  folding away are the film's, not app features. They show what really happens (we stopped the take; the export drops
+  those words) and are named as such in the storyboard.
+- **The film shows the cuts that make the clean footage.** v2 uses the user's own final cut. If it holds cuts the
+  real Magic run didn't make, the timeline and transcript show the final footage's cuts and the difference is written
+  here.
 - **Headroom is not budget.** The board runs 28 s of a 30 s limit; the 2 s are there for timing fixes, not for a
   fourth point.
