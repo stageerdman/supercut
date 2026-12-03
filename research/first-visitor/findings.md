@@ -32,4 +32,15 @@ creator who has never heard of Magic Cut.
    question for Steve's plan, not a bug.
 
 ## After fixes
-(filled in once Jony's fixes land)
+Status on 2026-12-03: **pending.** Jony took findings 1–3 as his own whiteboard task (branch
+`studio/columbo-here-i-ran-a-first-visitor-test-6b55aea2`). At the time of writing that branch and `origin/main` have
+no new commits on `marketing/page/index.html`, so nothing can be re-tested yet.
+
+How to confirm once it lands (anyone can do it): merge main and run `node research/first-visitor/walk.mjs`, then check:
+- [ ] Clicking the hero film pauses it and clicking again resumes. A pause/play button sits next to the sound button
+      and works from the keyboard (Tab, then Space/Enter).
+- [ ] The closing icon has rounded macOS corners (about 22%) and a soft shadow. It no longer reads as a hard square.
+- [ ] The `820x1180` and `390x844` first-screen shots show row 1's headline peeking in, with no empty black band.
+- [ ] No console errors and no horizontal scroll at any of the 5 sizes, and `node marketing/page/check.mjs` passes.
+
+Findings 4 and 5 go to Steve and aren't part of this round.
