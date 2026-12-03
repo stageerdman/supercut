@@ -69,7 +69,9 @@ watched three loops and signs it.
 
 ## Status
 - [x] Phase 1: roadmap (this file) and storyboard v2.
-- [ ] Phase 2: footage and the truth.
+- [x] Phase 2: footage and the truth. Cut list `render/data/film-cuts.json` (9 cuts, aligned by `align.mjs`); crop
+  `scale=1920:-2,crop=1920:1080:0:24` for both files; seam (`render/seam.mjs`): raw 17.30 s and the clean file's last
+  frame match in framing and light, mouth closed on both, so no trim needed. Captions from the clean file's words.
 - [ ] Phase 3: new beats.
 - [ ] Phase 4: render and pacing check.
 - [ ] Phase 5: ship.

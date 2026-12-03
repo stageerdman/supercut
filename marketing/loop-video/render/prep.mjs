@@ -1,8 +1,10 @@
-// Step 1 of a render: from the real footage (../footage/raw.mov, kept out of git) make what the film needs in work/:
+// Step 1 of a render: from the real footage (../footage/, kept out of git) make what the film needs in work/:
 //   raw.webm       a proxy Chromium can play (the app's player in the render)
 //   waveform.json  the real audio's peaks (the app's timeline waveform)
-// data/words.json and data/magic-run.json are the real Parakeet words and the real Magic run for raw.mov, made with
-// `npm run real-videos` (see README.md). Usage: node prep.mjs
+//   foot/          the footage layer for beats 2-3 and 7: the frozen raw frame (freeze.png) and the clean file's
+//                  first frames (clean_000.png...), scaled as the film scales them but not cropped
+// data/words.json is the real Parakeet words for raw.mov (`npm run real-videos`, see README.md); data/film-cuts.json
+// is the cut list that really makes raw – cut.mp4 (align.mjs). Usage: node prep.mjs
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import ffmpeg from 'ffmpeg-static';
@@ -40,4 +42,13 @@ for (let i = 0; i < f.length; i += hop) {
 const top = [...raw].sort((a, b) => a - b)[Math.floor(raw.length * 0.995)] || 1;
 const peaks = raw.map((m) => Math.round(Math.min(1, m / top) * 1000) / 1000);
 writeFileSync(here('work/waveform.json'), JSON.stringify({ seconds: f.length / rate, perSecond, peaks }));
+
+// film.mjs builds the seed, which reads work/waveform.json: import it only now.
+const { FREEZE_SRC, CLEAN_FILE, GROW } = await import('./film.mjs');
+if (!existsSync(CLEAN_FILE)) throw new Error('missing footage: ' + CLEAN_FILE);
+mkdirSync(here('work/foot'), { recursive: true });
+console.log('footage layer work/foot/');
+const scale = 'scale=1920:-2:flags=lanczos,setsar=1';
+run(['-ss', String(FREEZE_SRC), '-i', RAW, '-frames:v', '1', '-vf', scale, here('work/foot/freeze.png')]);
+run(['-i', CLEAN_FILE, '-frames:v', String(Math.ceil((GROW[1] - GROW[0]) * 30) + 1), '-vf', scale, '-start_number', '0', here('work/foot/clean_%03d.png')]);
 console.log('done');

@@ -8,7 +8,7 @@ export const SECONDS = 43.567; // raw.mov length
 
 export function buildSeed() {
   const { words, speech } = json('./data/words.json');
-  const run = json('./data/magic-run.json');
+  const run = json('./data/film-cuts.json'); // the cuts that really make raw – cut.mp4 (align.mjs)
   const waveform = json('./work/waveform.json');
   return { words, speech, seconds: SECONDS, cuts: run.cuts, notes: run.notes ?? [], waveform };
 }

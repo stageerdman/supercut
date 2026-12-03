@@ -1,77 +1,96 @@
-// The film's timeline, shared by frames.mjs (the app shots) and encode.mjs (footage, sound, captions, assembly).
-// Times are film seconds unless named "source" (seconds in raw.mov) or "clean" (seconds in the cut video).
-import { buildSeed, keptSpans } from './seed.mjs';
+// The film's timeline (storyboard v2), shared by frames.mjs (beats 2-7: freeze, app, grow out), encode.mjs (footage,
+// sound, captions, assembly), seam.mjs and check.mjs. Times are film seconds unless named "source" (seconds in
+// raw.mov) or "clean" (seconds in the user's cut, raw – cut.mp4).
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { buildSeed } from './seed.mjs';
 
+const here = (p) => fileURLToPath(new URL(p, import.meta.url)); // decoded: the clean file's name has spaces and a dash
 export const FPS = 60;
 export const seed = buildSeed();
-export const spans = keptSpans(seed); // the clean cut, [[source s, source e], ...]
-export const cleanLength = spans.reduce((n, [a, b]) => n + b - a, 0);
 
-// Shot 1: the raw take, from just before "So today I wanna mm sorry," to just after "sorry,".
-export const RAW_IN = 17.3;
-export const RAW_OUT = 21.0;
-export const APP_FROM = RAW_OUT - RAW_IN; // shots 2-8 are the app
-export const CLEAN_AT = 14.2; // shot 8: the player starts the clean cut (and its sound)
-export const APP_TO = 14.9; // shot 9: the clean cut full screen
-export const END = Math.round((CLEAN_AT + cleanLength) * FPS) / FPS;
+// ---- the footage ----
+export const RAW_FILE = here('../footage/raw.mov');
+export const CLEAN_FILE = here('../footage/raw – cut.mp4');
+export const RAW_AUDIO = '1'; // raw.mov: OBS track 1, the voice
+export const CLEAN_AUDIO = '1'; // raw – cut.mp4: its one audio stream (0:1)
+export const CLEAN_LENGTH = 304 / 30; // 304 frames at 30 fps (its audio runs 10.176 s; the film ends with the picture)
+// Both files are 1708x1106: scale to 1920 wide (1244 high) and crop 1080, 24 px off the top, 140 off the bottom.
+export const CROP = 'scale=1920:-2:flags=lanczos,crop=1920:1080:0:24,setsar=1';
+export const FOOT = { w: 1920, h: 1244, y: -24 }; // the same crop, for director.html's footage layer
 
-/** Clean seconds -> source seconds. */
-export function cleanToSource(c) {
-  for (const [a, b] of spans) {
-    if (c <= b - a) return a + c;
-    c -= b - a;
-  }
-  return spans.at(-1)[1];
-}
-/** Source seconds -> clean seconds (a cut moment maps to the next kept one). */
-export function sourceToClean(s) {
-  let c = 0;
-  for (const [a, b] of spans) {
-    if (s < a) return c;
-    if (s <= b) return c + s - a;
-    c += b - a;
-  }
-  return c;
-}
+// ---- beats (storyboard v2 §Beats) ----
+export const RAW_IN = 17.3; // a breath before "So"
+export const RAW_OUT = 21.0; // just after "sorry,"
+export const FREEZE_SRC = 20.97; // the raw beat's last frame (raw.mov frame 629), held through beats 2-3
+export const BEATS = [
+  { n: 1, name: 'The mess', from: 0, to: 3.7 },
+  { n: 2, name: 'Stop.', from: 3.7, to: 5.2 },
+  { n: 3, name: 'Into the app', from: 5.2, to: 6.0 },
+  { n: 4, name: 'One press', from: 6.0, to: 9.0 },
+  { n: 5, name: 'It cuts the video', from: 9.0, to: 12.0 },
+  { n: 6, name: 'The words vanish', from: 12.0, to: 15.0 },
+  { n: 7, name: 'Out of the app', from: 15.0, to: 15.8 },
+  { n: 8, name: 'Clean', from: 15.8, to: null },
+];
+export const APP_FROM = 3.7; // frames.mjs renders 3.70-15.80 (beats 2-7)
+export const CLEAN_AT = 15.0; // the clean file starts in the player (and its sound)
+export const APP_TO = 15.8; // the clean file full screen
+export const END = Math.round((CLEAN_AT + CLEAN_LENGTH) * FPS) / FPS;
+BEATS.at(-1).to = END;
 
-// The app shots: camera (k = zoom on the 1440x900 app, centred on app point cx, cy).
-export const SHOTS = [
-  { at: APP_FROM, cam: { k: 1.04, cx: 720, cy: 450 } }, // 2 wide
-  { at: 4.7, cam: { k: 2.5, cx: 1096, cy: 170 } }, // 3 the press
-  { at: 5.9, cam: { k: 1.3, cx: 717, cy: 455 } }, // 4 the moment
-  { at: 8.9, cam: { k: 3.1, cx: 1262, cy: 186 } }, // 5 the best take (last line clears the super)
-  { at: 10.5, cam: { k: 1.0, cx: 720, cy: 490 } }, // 6 you check it
-  { at: 13.1, cam: { k: 2.2, cx: 1100, cy: 200 } }, // 7 export
-  { at: CLEAN_AT, cam: null }, // 8 out of the app (camera move, frames.mjs)
+// Beat 2: the stop. Beat 3: the shrink into the player while the window fades up.
+export const STOP = { dimFrom: 3.7, dimMs: 0.15, dim: 0.25, btnIn: 3.75, btnInMs: 0.18, btnOut: 5.0, btnOutMs: 0.2, shrink: [5.2, 6.0] };
+// Beat 7: the clean file grows out of the player while the window falls away.
+export const GROW = [CLEAN_AT, APP_TO];
+
+// The app's camera: k = zoom on the 1440x900 app, centred on app point (cx, cy). 'wide' is the whole window.
+// Named targets (toolbar, timeline, transcript) are resolved from the app's layout in frames.mjs.
+export const CAM = [
+  { at: 3.7, to: 'wide' },
+  { from: 6.9, at: 7.5, to: 'toolbar' }, // glide 600 ms
+  { from: 9.0, at: 9.6, to: 'timeline' },
+  { from: 12.0, at: 12.6, to: 'transcript' },
 ];
 
-export const EV = { magic: 5.5, done: 6.05, cascadeStep: 0.1, countTo: 7.2, review: 10.9, checks: [11.6, 12.5], exportBtn: 13.45, exportGo: 13.8, progress: [13.85, 14.1], exported: 14.12 };
+// Beat 4: the press. Beat 5: the cuts land. Beat 6: the words vanish.
+export const EV = {
+  open: 3.699, // the project is open before the window fades up (not seen)
+  ptrIn: 6.2, ptrRest: 7.7, // drift in from lower right, rest on ✦ Magic Cut
+  magic: 8.0, glowMs: 0.25, // press (120 ms) + soft coral glow
+  done: 8.9, // the run answers (its result is hidden until the cuts land)
+  cutsFrom: 9.7, cutsTo: 11.0, // the cuts land left to right; the readout counts down in step
+  vanishFrom: 12.7, vanishStep: 0.15, fadeMs: 0.2, closeMs: 0.2,
+};
+export const PRESS_MS = 0.12;
 
 export const SUPERS = [
-  { from: 6.4, to: 8.8, text: 'Every stumble, cut.', top: true, x: 430, y: 36 }, // on the dark wall, left of the head
-  { from: 9.0, to: 10.4, text: 'Your best take, kept.' },
-  { from: 10.8, to: 13.0, text: 'Every cut, your call.' },
+  { from: 6.3, to: 8.8, text: 'One press.' },
+  { from: 9.4, to: 11.9, text: 'Every stumble, cut.' },
+  { from: 12.8, to: 14.9, text: 'Only your best take stays.' },
 ];
-export const END_SUPER = { from: 21.0, to: END - 1.0 };
+export const SUPER_IN = 0.2;
+export const SUPER_OUT = 0.16;
+export const END_SUPER = { from: 20.8, to: 24.3 };
 
-// Captions: the speaker's own words, as Parakeet heard them. Shot 1 from the raw take; shot 9 from the clean cut.
+// ---- captions: his own words, as Parakeet heard them ----
+// Beat 1 (and frozen through beat 2): raw words 2-7. Beat 8: the clean file's own words (data/clean-words.json),
+// one line per phrase, each from its first word to just after its last (never past the next).
+const { clean: CW } = JSON.parse(readFileSync(here('data/clean-words.json'), 'utf8'));
 const W = seed.words;
-// A word is heard in the clean cut when at least 80 ms of it is kept (Parakeet stretches a word over a pause after it).
-const cutWord = (w) => !spans.some(([a, b]) => Math.min(w.e, b) - Math.max(w.s, a) >= 0.08);
 function captions() {
-  const out = [{ from: Math.max(0.05, W[2].s - RAW_IN), to: APP_FROM, text: W.slice(2, 8).map((w) => w.w).join(' ') }];
-  for (const [a, b] of [[12, 26], [27, 31], [33, 38], [39, 41], [42, 49]]) {
-    const ws = W.slice(a, b + 1).filter((w) => !cutWord(w));
-    const from = CLEAN_AT + sourceToClean(ws[0].s);
-    const to = CLEAN_AT + sourceToClean(ws.at(-1).e) + 0.2;
-    out.push({ from: Math.max(APP_TO, from), to, text: ws.map((w) => w.w).join(' ') });
+  const out = [{ from: 0.3, to: STOP.btnOut, text: W.slice(2, 8).map((w) => w.w).join(' ') }];
+  // So today I wanna show you / how I edit a whole video in one evening. / The trick is I don't edit, / I just talk, /
+  // and then I, I let it cut. (He says "I" twice; Parakeet writes "I I": the comma is ours, the words are his.)
+  const lines = [[0, 5], [6, 14], [15, 20], [21, 23], [24, 30]];
+  for (const [a, b] of lines) {
+    const ws = CW.slice(a, b + 1);
+    const text = ws.map((w) => w.w).join(' ').replace(/\bI I\b/, 'I, I');
+    out.push({ from: CLEAN_AT + ws[0].s, to: CLEAN_AT + ws.at(-1).e + 0.25, text });
   }
   for (let i = 1; i < out.length - 1; i++) out[i].to = Math.min(out[i].to, out[i + 1].from);
+  out[1].from = Math.max(out[1].from, APP_TO); // no caption while the player grows
   out.at(-1).to = Math.min(out.at(-1).to, END - 0.3);
   return out;
 }
 export const CAPTIONS = captions();
-
-// Player stills (source seconds) while reviewing: the frame just after each join the review shows.
-export const JOINS = [22.6, 31.8, 35.1];
-export const PAUSED_AT = RAW_OUT - 0.03; // shot 2: the same frame shot 1 left on
