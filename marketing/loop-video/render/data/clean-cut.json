@@ -1,0 +1,122 @@
+{
+  "file": "footage/raw – cut.mp4",
+  "source": "footage/raw.mov",
+  "cleanDuration": 10.176,
+  "spans": [
+    {
+      "cleanIn": 0,
+      "cleanOut": 4.001,
+      "srcIn": 22.5,
+      "srcOut": 26.501,
+      "offset": 22.5,
+      "hops": 94,
+      "meanCorr": 0.998
+    },
+    {
+      "cleanIn": 4.001,
+      "cleanOut": 4.801,
+      "srcIn": 27.101,
+      "srcOut": 27.901,
+      "offset": 23.1,
+      "hops": 20,
+      "meanCorr": 0.987
+    },
+    {
+      "cleanIn": 4.801,
+      "cleanOut": 5.568,
+      "srcIn": 28.235,
+      "srcOut": 29.001,
+      "offset": 23.433,
+      "hops": 16,
+      "meanCorr": 0.993
+    },
+    {
+      "cleanIn": 5.568,
+      "cleanOut": 6.27,
+      "srcIn": 31.835,
+      "srcOut": 32.536,
+      "offset": 26.267,
+      "hops": 18,
+      "meanCorr": 0.958
+    },
+    {
+      "cleanIn": 6.27,
+      "cleanOut": 8.332,
+      "srcIn": 35.803,
+      "srcOut": 37.866,
+      "offset": 29.533,
+      "hops": 45,
+      "meanCorr": 0.981
+    },
+    {
+      "cleanIn": 8.332,
+      "cleanOut": 9.3,
+      "srcIn": 38.099,
+      "srcOut": 39.067,
+      "offset": 29.767,
+      "hops": 23,
+      "meanCorr": 0.971
+    },
+    {
+      "cleanIn": 9.3,
+      "cleanOut": 10.176,
+      "srcIn": 40.767,
+      "srcOut": 41.643,
+      "offset": 31.467,
+      "hops": 19,
+      "meanCorr": 0.989
+    }
+  ],
+  "cuts": [
+    {
+      "srcIn": 0,
+      "srcOut": 22.5,
+      "len": 22.5,
+      "atClean": 0,
+      "edge": "head"
+    },
+    {
+      "srcIn": 26.501,
+      "srcOut": 27.101,
+      "len": 0.6,
+      "atClean": 4.001
+    },
+    {
+      "srcIn": 27.901,
+      "srcOut": 28.235,
+      "len": 0.334,
+      "atClean": 4.801
+    },
+    {
+      "srcIn": 29.001,
+      "srcOut": 31.835,
+      "len": 2.834,
+      "atClean": 5.568
+    },
+    {
+      "srcIn": 32.536,
+      "srcOut": 35.803,
+      "len": 3.267,
+      "atClean": 6.27
+    },
+    {
+      "srcIn": 37.866,
+      "srcOut": 38.099,
+      "len": 0.233,
+      "atClean": 8.332
+    },
+    {
+      "srcIn": 39.067,
+      "srcOut": 40.767,
+      "len": 1.7,
+      "atClean": 9.3
+    },
+    {
+      "srcIn": 41.643,
+      "srcOut": 43.519,
+      "len": 1.876,
+      "atClean": 10.176,
+      "edge": "tail"
+    }
+  ]
+}

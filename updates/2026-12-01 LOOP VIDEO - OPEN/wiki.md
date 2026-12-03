@@ -27,5 +27,21 @@ Decisions and the reasons behind them. Durable, not status.
 - **The film shows the cuts that make the clean footage.** v2 uses the user's own final cut. If it holds cuts the
   real Magic run didn't make, the timeline and transcript show the final footage's cuts and the difference is written
   here.
+- **What the user's cut really is (v2, Shutter, 2026-12-03).** `raw – cut.mp4` was aligned to `raw.mov` by its
+  audio (`render/align.mjs`, match 0.96–0.998 on every span; data in `render/data/clean-cut.json` and
+  `clean-words.json`). It keeps 7 spans of raw.mov: 22.50–26.50, 27.10–27.90, 28.24–29.00, 31.84–32.54,
+  35.80–37.87, 38.10–39.07, 40.77–41.64 (10.18 s audio; the joins sit on whole frames: clean 4.00, 4.80, 5.57,
+  6.27, 8.33, 9.30 s). So the cuts are: the sound test and the false start (0–22.50), three short pauses
+  (26.50–27.10, 27.90–28.24, 37.87–38.10), the long pause after "evening" (29.00–31.84), **"no, okay um the trick
+  is" (32.54–35.80)**, "um" and its pause (39.07–40.77), and the 1.9 s tail. The app's model hears it as: *"So
+  today I wanna show you how I edit a whole video in one evening. The trick is I don't edit, I just talk, and then
+  I I let it cut."* (the doubled "I" is really said; the user kept it).
+- **How that differs from Magic (v2).** Two fresh Magic runs on raw.mov (current engine, 2026-12-03) give the same 6
+  cuts as v1: they cut the test line, the false start, the long pause, "um the", a pause, and "um". Magic **keeps
+  "The trick is no, okay"** and the short pauses; the user cut the whole false start of that line and kept the first
+  "The trick is". Notably Claude's own answer asked to cut words 1–6 of that line ("The trick is no, okay um"), but
+  the run's cut only covers "um the": the engine appears to shrink that word cut (worth a look by the app's owners).
+  **Decision:** the film's timeline and transcript show the cuts that make the user's file, not the Magic run's,
+  as this wiki already says. The film never says the cut list came from one run.
 - **Headroom is not budget.** The board runs 28 s of a 30 s limit; the 2 s are there for timing fixes, not for a
   fourth point.
