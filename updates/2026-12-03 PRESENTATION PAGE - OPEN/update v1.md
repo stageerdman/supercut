@@ -53,6 +53,10 @@ through every section. Typos, jumps, soft images and stutters go back with notes
 
 ## Status
 - 2026-12-03: Phase 1 done. Next: Phase 2 (Jony).
+- 2026-12-03: Phases 2–4 built (Jony): `marketing/page/index.html` and `marketing/page/check.mjs`, all 44 checks
+  green; shots in `marketing/page/shots/`. One change from the plan: a row that has left the viewport rests on its
+  finished frame and rewinds only when it replays, so scrolling back up never shows a near-empty first frame. Next:
+  Phase 5 (Steve's review in Safari and Chrome).
 
 ## Decisions
 - **Local file, relative paths, no copies.** The page links the existing assets with `../` paths, so there's no

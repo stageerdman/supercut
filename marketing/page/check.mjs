@@ -1,0 +1,235 @@
+// The presentation page's checks (plan: marketing/page/plan.md, roadmap: updates/2026-12-03 PRESENTATION PAGE - OPEN).
+// Opens index.html from file:// in headless Chromium and fails on any broken promise of the plan.
+// Usage: node marketing/page/check.mjs   (needs `npm install --prefix marketing/loop-video/render` once)
+import { createRequire } from 'node:module';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const { chromium } = createRequire(resolve(here, '../loop-video/render/package.json'))('playwright');
+const file = resolve(here, 'index.html');
+const url = pathToFileURL(file).href;
+const shots = resolve(here, 'shots');
+mkdirSync(shots, { recursive: true });
+
+let failed = 0;
+const ok = (cond, what, extra) => {
+  if (cond) console.log('  ✓ ' + what);
+  else { failed++; console.log('  ✗ ' + what + (extra !== undefined ? ' → ' + JSON.stringify(extra) : '')); }
+};
+const norm = (s) => s.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
+
+// The copy block, read from the plan.
+const plan = readFileSync(resolve(here, 'plan.md'), 'utf8');
+const copy = [...plan.match(/```copy\n([\s\S]*?)```/)[1].matchAll(/^\[([^\]]+)\] (.+)$/gm)].map((m) => ({ label: m[1], text: norm(m[2]) }));
+const say = (label) => copy.find((c) => c.label.startsWith(label)).text;
+const ALT = {
+  1: 'In the transcript, the first try "So test. So today I wanna mm sorry, let me start again." is struck out; the retake "So today I wanna show you how I edit a whole video" stays. A note on the cut says: False start, redone in next line.',
+  2: 'The word "um" is deleted from the line "And then I um I let it cut." and, at the same moment, the same spot on the video\'s timeline below is cut out.',
+  3: 'Reviewing cuts: the accepted cuts on the timeline are outlined in green, the filler word "um" has been put back into its sentence, and the review reads: All done, 5 of 6 approved.',
+};
+
+const browser = await chromium.launch();
+
+async function open(width, height, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: opts.scale || 1, reducedMotion: opts.reduce ? 'reduce' : 'no-preference' });
+  const page = await ctx.newPage();
+  const errs = [], remote = [];
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  page.on('pageerror', (e) => errs.push(e.message));
+  page.on('request', (r) => { if (!r.url().startsWith('file://') && !r.url().startsWith('data:')) remote.push(r.url()); });
+  // Media elements cancel their own range requests while streaming (ERR_ABORTED); anything else is a real failure.
+  page.on('requestfailed', (r) => { const why = r.failure()?.errorText || ''; if (!(r.resourceType() === 'media' && /ERR_ABORTED/.test(why))) errs.push('failed ' + r.url() + ' ' + why); });
+  await page.goto(url, { waitUntil: 'load' });
+  return { page, ctx, errs, remote };
+}
+// Walk down the page like a reader, so every reveal and every row has fired.
+async function walk(page) {
+  await page.evaluate(async () => {
+    for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
+      window.scrollTo({ top: y, behavior: 'instant' });
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    await new Promise((r) => setTimeout(r, 600));
+  });
+}
+
+// ── Phase 2: skeleton and hero ────────────────────────────────────────────────
+console.log('Phase 2 · skeleton and hero');
+{
+  const html = readFileSync(file, 'utf8');
+  const refs = [...html.matchAll(/\s(?:src|poster|href|srcset)="([^"]+)"/g)].map((m) => m[1]);
+  const missing = refs.filter((r) => !existsSync(resolve(here, r)));
+  ok(refs.length >= 20 && missing.length === 0, `every src/poster/href points at a file (${refs.length})`, missing);
+  ok(!/https?:\/\//.test(html.replace(/<!--[\s\S]*?-->/g, '')), 'no URL anywhere in the file');
+  ok(!/@font-face|@import|<link[^>]+stylesheet/.test(html), 'no web fonts or outside stylesheets');
+
+  const { page, ctx, errs, remote } = await open(1440, 900, { scale: 2 });
+  const hero = await page.evaluate(async () => {
+    const v = document.getElementById('film');
+    for (let i = 0; i < 50 && v.readyState < 2; i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 1200));
+    return { ready: v.readyState, playing: !v.paused && v.currentTime > 0, muted: v.muted, loop: v.loop, inline: v.playsInline, src: v.currentSrc.split('/').pop() };
+  });
+  ok(hero.ready >= 2, 'the hero film reaches readyState ≥ 2', hero);
+  ok(hero.playing && hero.muted && hero.loop && hero.inline, 'the hero film autoplays muted, looped, inline', hero);
+  await page.evaluate(() => { const v = document.getElementById('film'); v.pause(); v.currentTime = 0; });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: resolve(shots, 'desktop-1440.png') });
+  await walk(page);
+  ok(errs.length === 0, 'no console errors', errs);
+  ok(remote.length === 0, 'no requests outside file://', remote);
+  await ctx.close();
+
+  const p = await open(390, 844, { scale: 3 });
+  await p.page.waitForTimeout(1500);
+  await p.page.evaluate(() => { const v = document.getElementById('film'); v.pause(); v.currentTime = 0; });
+  await p.page.waitForTimeout(400);
+  await p.page.screenshot({ path: resolve(shots, 'phone-390.png') });
+  ok(p.errs.length === 0, 'no console errors at phone width', p.errs);
+  await p.ctx.close();
+}
+
+// ── Phase 3: the rows and the privacy line ───────────────────────────────────
+console.log('Phase 3 · rows and privacy');
+{
+  const { page, ctx } = await open(1440, 900);
+  const rows = await page.evaluate(() => [...document.querySelectorAll('section.row')].map((s) => {
+    const v = s.querySelector('video');
+    return {
+      h2: s.querySelector('h2').textContent,
+      sources: [...v.querySelectorAll(':scope > source')].map((x) => x.type + ' ' + x.getAttribute('src').split('/').pop()),
+      picture: [...v.querySelectorAll('picture source')].map((x) => x.type).concat(v.querySelector('picture img').getAttribute('src').split('.').pop()),
+      alt: v.querySelector('picture img').alt, label: v.getAttribute('aria-label'),
+      loop: v.loop, poster: v.getAttribute('poster'),
+    };
+  }));
+  ok(rows.length === 3, 'three rows', rows.length);
+  rows.forEach((r, i) => {
+    const n = i + 1;
+    ok(norm(r.h2) === say(`row ${n} h2`), `row ${n} headline: ${r.h2}`);
+    ok(r.sources[0]?.startsWith('video/webm') && r.sources[1]?.startsWith('video/mp4'), `row ${n} video: WebM then MP4`, r.sources);
+    ok(r.picture.join() === 'image/webp,png', `row ${n} still: <picture> WebP + PNG`, r.picture);
+    ok(norm(r.alt) === ALT[n] && norm(r.label) === ALT[n], `row ${n} alt text from the plan`, r.alt);
+    ok(!r.loop, `row ${n} never loops`);
+  });
+  const geo = await page.evaluate(() => [...document.querySelectorAll('.pic')].map((f) => {
+    const b = f.getBoundingClientRect(); return { right: Math.round(b.right), w: Math.round(b.width), h: Math.round(b.height) };
+  }));
+  ok(geo.every((g) => g.right === 1440 && Math.abs(g.w / g.h - 1.25) < 0.01), 'desktop pictures sit flush right at 5:4', geo);
+
+  // Plays once when half in view, ends on its last frame, does not replay while still in view.
+  const once = await page.evaluate(async () => {
+    const v = document.querySelectorAll('.pic video')[0];
+    let plays = 0; v.addEventListener('play', () => plays++);
+    v.scrollIntoView({ block: 'center', behavior: 'instant' });
+    for (let i = 0; i < 80 && !v.ended; i++) await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 800));
+    return { plays, ended: v.ended, at: v.currentTime, dur: v.duration, poster: v.hasAttribute('poster') };
+  });
+  ok(once.plays === 1 && once.ended && Math.abs(once.at - once.dur) < 0.05, 'a row plays once on scroll-in and rests on its last frame', once);
+  const again = await page.evaluate(async () => {
+    const v = document.querySelectorAll('.pic video')[0];
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+    await new Promise((r) => setTimeout(r, 500));
+    const restsOut = v.ended;
+    v.scrollIntoView({ block: 'center', behavior: 'instant' });
+    await new Promise((r) => setTimeout(r, 700));
+    return { restsOut, playingAgain: !v.paused, fromStart: v.currentTime < 1.5 };
+  });
+  ok(again.restsOut && again.playingAgain && again.fromStart, 'out of view it rests on the last frame; back in view it replays from the start', again);
+  const priv = await page.evaluate(() => {
+    const p = document.querySelector('.privacy'), r3 = document.querySelectorAll('.pic')[2];
+    const textTop = p.getBoundingClientRect().top + parseFloat(getComputedStyle(p).paddingTop);
+    return { gap: Math.round(textTop - r3.getBoundingClientRect().bottom), center: getComputedStyle(p).textAlign };
+  });
+  ok(priv.gap >= 90 && priv.gap <= 160 && priv.center === 'center', 'privacy line: centred, about 120 px under row 3', priv);
+  await ctx.close();
+
+  const calm = await open(1440, 900, { reduce: true });
+  await walk(calm.page);
+  const still = await calm.page.evaluate(() => ({
+    playing: [...document.querySelectorAll('video')].filter((v) => !v.paused || v.currentTime > 0).length,
+    playButton: !document.getElementById('play').hidden,
+    posters: [...document.querySelectorAll('.pic video')].every((v) => v.hasAttribute('poster')),
+  }));
+  ok(still.playing === 0 && still.playButton && still.posters, 'Reduce Motion: no video plays, stills and a play button', still);
+  ok(calm.errs.length === 0, 'Reduce Motion: no console errors', calm.errs);
+  await calm.ctx.close();
+
+  for (const w of [360, 390, 768, 1440, 1920]) {
+    const o = await open(w, 900);
+    const wide = await o.page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    ok(wide <= 0, `no horizontal scroll at ${w} px`, wide);
+    await o.ctx.close();
+  }
+}
+
+// ── Phase 4: closing call and polish ──────────────────────────────────────────
+console.log('Phase 4 · closing and polish');
+{
+  const { page, ctx, errs } = await open(1440, 900);
+  await walk(page);
+  // Keyboard: Tab reaches the button, and its focus ring is visible.
+  await page.evaluate(() => document.querySelector('.fine').scrollIntoView());
+  let focused = null;
+  for (let i = 0; i < 10 && focused !== 'again'; i++) { await page.keyboard.press('Tab'); focused = await page.evaluate(() => document.activeElement.id); }
+  const ring = await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return { style: s.outlineStyle, width: s.outlineWidth, color: s.outlineColor, offset: s.outlineOffset }; });
+  ok(focused === 'again', 'the closing button is reachable by keyboard', focused);
+  ok(ring.style === 'solid' && ring.width === '2px' && ring.offset === '3px' && ring.color === 'rgb(255, 255, 255)', 'it shows a 2 px white focus ring', ring);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1500);
+  const after = await page.evaluate(() => { const v = document.getElementById('film'), s = document.getElementById('sound'); return { y: scrollY, muted: v.muted, playing: !v.paused, t: v.currentTime, label: s.getAttribute('aria-label') }; });
+  ok(after.y === 0 && !after.muted && after.playing && after.t < 3 && after.label === 'Sound off', '“Watch it with sound” goes to the hero, rewinds and unmutes the film', after);
+
+  // Contrast: every text element against black.
+  const low = await page.evaluate(() => {
+    const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+    const bgOf = (el) => { for (; el; el = el.parentElement) { const b = getComputedStyle(el).backgroundColor; if (!/rgba\(0, 0, 0, 0\)|transparent/.test(b)) return b; } return 'rgb(0, 0, 0)'; };
+    const out = [];
+    document.querySelectorAll('header, h1 span, h2, h2 span, p, strong, button.cta').forEach((el) => {
+      if (!el.textContent.trim()) return;
+      const r = ratio(getComputedStyle(el).color, bgOf(el));
+      if (r < 4.5) out.push({ text: el.textContent.slice(0, 30), r: r.toFixed(2) });
+    });
+    return out;
+  });
+  ok(low.length === 0, 'every text/background pair is ≥ 4.5 : 1', low);
+
+  // Copy: every line of the plan's block is on the page, and every visible line on the page is in the plan.
+  const pg = await page.evaluate(() => ({
+    title: document.title, desc: document.querySelector('meta[name=description]').content,
+    film: document.getElementById('film').getAttribute('aria-label'), sound: document.getElementById('sound').getAttribute('aria-label'),
+    text: document.body.innerText,
+  }));
+  const body = norm(pg.text);
+  const misses = copy.filter(({ label, text }) => {
+    if (label === 'title') return norm(pg.title) !== text;
+    if (label === 'meta description') return norm(pg.desc) !== text;
+    if (label === 'hero video label') return norm(pg.film) !== text;
+    if (label === 'sound button') return !text.split(' / ').includes(pg.sound);
+    return !body.includes(text);
+  });
+  ok(misses.length === 0, `all ${copy.length} lines of the plan's copy are on the page`, misses.map((m) => m.label));
+  const all = copy.map((c) => c.text).join(' ');
+  const extra = pg.text.split('\n').map(norm).filter((l) => l && !all.includes(l));
+  ok(extra.length === 0, 'every visible line on the page is in the plan', extra);
+  ok(errs.length === 0, 'no console errors after the closing call', errs);
+  await ctx.close();
+
+  for (const [w, h, scale] of [[390, 844, 2], [1440, 900, 1], [1920, 1080, 1]]) {
+    const o = await open(w, h, { scale });
+    await walk(o.page);
+    await o.page.evaluate(() => { window.scrollTo({ top: 0, behavior: 'instant' }); const v = document.getElementById('film'); v.pause(); v.currentTime = 0; });
+    await o.page.waitForTimeout(500);
+    await o.page.screenshot({ path: resolve(shots, `full-${w}.png`), fullPage: true });
+    await o.ctx.close();
+  }
+  console.log('  · shots in marketing/page/shots/');
+}
+
+await browser.close();
+console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks pass');
+process.exit(failed ? 1 : 0);

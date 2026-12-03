@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Magic Cut: Stumble all you want. Only your best take stays.</title>
+<meta name="description" content="Magic Cut cuts the ums, pauses and false starts out of your talking video and keeps the take you got right. You check every cut before you post.">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<link rel="icon" type="image/png" href="../../src-tauri/icons/32x32.png">
+<style>
+  :root {
+    --ink: #f5f5f7; --dim: #86868b; --line: rgba(255,255,255,.10);
+    --side: clamp(24px, 5vw, 72px);
+    --rhythm: clamp(96px, 16vh, 200px);
+    --body: clamp(17px, 1.35vw, 21px);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #000; color: var(--ink); }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  }
+  @supports (overflow: clip) { body { overflow-x: clip; } }
+  h1, h2, p, figure { margin: 0; }
+  button { font: inherit; }
+
+  /* ── 1 · Hero (the approved mockup, marketing/one-liner/hero) ───────────────── */
+  .top { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+  header { padding: 28px var(--side) 0; font-weight: 600; font-size: 17px; letter-spacing: -.01em; }
+  .hero {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    padding: clamp(24px, 4vh, 56px) var(--side) clamp(32px, 6vh, 72px); width: 100%;
+  }
+  .display {
+    font-weight: 700; letter-spacing: -.035em; line-height: 1.05;
+    font-size: clamp(36px, min(5.2vw, 8vh), 88px);
+  }
+  .display span { display: block; text-wrap: balance; }
+  .display .mess { color: var(--dim); }
+  .sub {
+    margin: clamp(16px, 2.4vh, 28px) auto 0; max-width: 34em; color: var(--dim); text-wrap: balance;
+    font-size: var(--body); line-height: 1.45; letter-spacing: -.005em;
+  }
+  .sub strong { color: var(--ink); font-weight: 600; }
+  .film {
+    margin-top: clamp(32px, 5vh, 56px); position: relative;
+    width: min(1200px, 100%, max(640px, calc((100vh - 460px) * 16 / 9)));
+  }
+  .film video {
+    display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #111;
+    border-radius: 18px; box-shadow: 0 0 0 1px var(--line), 0 40px 120px -40px rgba(255,255,255,.08);
+  }
+  .sound {
+    position: absolute; right: 14px; bottom: 14px;
+    width: 40px; height: 40px; border-radius: 20px; border: 0; padding: 0;
+    background: rgba(0,0,0,.35); color: #fff; cursor: pointer;
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    display: grid; place-items: center; opacity: .8; transition: opacity .2s;
+  }
+  .sound:hover, .sound:focus-visible { opacity: 1; }
+  .sound svg { width: 18px; height: 18px; }
+  .sound .on { display: none; }
+  .sound[aria-pressed="true"] .on { display: block; }
+  .sound[aria-pressed="true"] .off { display: none; }
+  /* Reduce Motion: the film waits on its poster for a press. */
+  .play {
+    position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+    width: 72px; height: 72px; border-radius: 36px; border: 0; padding: 0;
+    background: rgba(0,0,0,.45); color: #fff; cursor: pointer;
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+    display: grid; place-items: center;
+  }
+  .play svg { width: 26px; height: 26px; margin-left: 4px; }
+  .play[hidden] { display: none; }
+
+  /* ── 2 · Three rows ─────────────────────────────────────────────────────────── */
+  .row {
+    min-height: 80vh; display: grid; align-items: center;
+    grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(24px, 3vw, 48px);
+    padding: calc(var(--rhythm) / 2) 0 calc(var(--rhythm) / 2) var(--side);
+  }
+  .row .text { grid-column: 1 / 6; max-width: 34em; }
+  .row .pic { grid-column: 6 / 13; justify-self: end; width: 100%; max-width: 1200px; }
+  .row h2 { font-size: clamp(32px, 3.6vw, 56px); font-weight: 700; letter-spacing: -.03em; line-height: 1.08; text-wrap: balance; }
+  .row p { margin-top: 18px; font-size: var(--body); line-height: 1.45; letter-spacing: -.005em; color: var(--dim); text-wrap: pretty; }
+  .pic video, .pic img { display: block; width: 100%; height: auto; aspect-ratio: 5 / 4; background: #000; }
+
+  /* ── 3 · Privacy ────────────────────────────────────────────────────────────── */
+  .privacy { padding: 48px var(--side) 0; text-align: center; font-size: 17px; line-height: 1.45; color: var(--dim); text-wrap: balance; }
+
+  /* ── 4 · Closing ────────────────────────────────────────────────────────────── */
+  .closing {
+    min-height: 90vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: var(--rhythm) var(--side);
+  }
+  .closing img { width: 96px; height: 96px; margin-bottom: clamp(24px, 4vh, 40px); }
+  .closing .sub { color: var(--ink); }
+  .cta {
+    margin-top: clamp(28px, 4vh, 40px); height: 48px; padding: 0 28px; border: 0; border-radius: 24px;
+    display: inline-flex; align-items: center; gap: 10px;
+    background: #fff; color: #000; font-size: 17px; font-weight: 600; letter-spacing: -.01em; cursor: pointer;
+    transition: background-color .2s;
+  }
+  .cta:hover { background: rgba(255,255,255,.92); }
+  .cta svg { width: 12px; height: 14px; }
+  .fine { margin-top: 24px; font-size: 15px; line-height: 1.45; color: var(--dim); max-width: 34em; text-wrap: balance; }
+
+  /* Focus: one ring for every control. */
+  button:focus { outline: none; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+  /* Text fades up once as it enters (only when the script runs and motion is welcome). */
+  .js .reveal { opacity: 0; transform: translateY(12px); transition: opacity .4s ease-out, transform .4s ease-out; }
+  .js .reveal.in { opacity: 1; transform: none; }
+
+  @media (max-width: 860px) {
+    .hero { justify-content: flex-start; text-align: left; align-items: stretch; padding-top: 40px; }
+    .hero .sub { margin-left: 0; text-wrap: pretty; }
+    .display { font-size: clamp(36px, 10.5vw, 56px); }
+    .film { width: 100%; margin-top: 32px; }
+    .film video { border-radius: 14px; }
+    .row { display: block; min-height: 0; padding-right: 0; }
+    .row .text { padding-right: var(--side); }
+    .row .pic { margin: 24px 0 0 calc(-1 * var(--side)); width: 100vw; }
+    .row h2 { font-size: 32px; }
+    .row p { margin-top: 16px; }
+    .row p, .sub { font-size: 17px; }
+    .privacy { font-size: 15px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .js .reveal { opacity: 1; transform: none; transition: none; }
+  }
+</style>
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<div class="top">
+  <header>Magic Cut</header>
+  <section class="hero" aria-labelledby="h1">
+    <div>
+      <h1 class="display" id="h1"><span class="mess">Stumble all you want.</span> <span>Only your best take stays.</span></h1>
+      <p class="sub">Talk to camera and start over as often as you like. <strong>Magic&nbsp;Cut</strong> cuts the ums, pauses and false starts, and keeps the take you got right. You check every cut before you post.</p>
+    </div>
+    <figure class="film">
+      <video id="film" muted loop playsinline preload="auto" poster="../loop-video/final/magiccut-loop_poster.jpg" aria-label="Magic Cut demo: a talking-head recording is cut down to its best take.">
+        <source src="../loop-video/final/magiccut-loop_1080p.webm" type="video/webm">
+        <source src="../loop-video/final/magiccut-loop_1080p.mp4" type="video/mp4">
+      </video>
+      <script>
+        // Autoplay unless the visitor asked for less motion (the attribute alone would ignore that).
+        (function () {
+          var f = document.getElementById('film');
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { f.autoplay = true; f.play().catch(function () {}); }
+        })();
+      </script>
+      <button class="play" id="play" type="button" aria-label="Play" hidden>
+        <svg viewBox="0 0 12 14" aria-hidden="true"><path d="M0 0v14l12-7z" fill="currentColor"/></svg>
+      </button>
+      <button class="sound" id="sound" type="button" aria-label="Sound on" aria-pressed="false">
+        <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="m23 9-6 6M17 9l6 6"/></svg>
+        <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
+      </button>
+    </figure>
+  </section>
+</div>
+
+<main>
+  <section class="row" aria-labelledby="r1">
+    <div class="text reveal">
+      <h2 id="r1">Say it twice. Post it once.</h2>
+      <p>Press ✦ Magic Cut and it reads your whole recording. It cuts the false starts, the ums and the long pauses, and it keeps the last good take of every line you said twice.</p>
+    </div>
+    <figure class="pic">
+      <video muted playsinline preload="metadata" poster="../core-features/images/01-best-take.webp" role="img" aria-label="In the transcript, the first try “So test. So today I wanna mm sorry, let me start again.” is struck out; the retake “So today I wanna show you how I edit a whole video” stays. A note on the cut says: False start, redone in next line.">
+        <source src="../core-features/images/01-best-take.webm" type="video/webm">
+        <source src="../core-features/images/01-best-take.mp4" type="video/mp4">
+        <picture>
+          <source srcset="../core-features/images/01-best-take.webp" type="image/webp">
+          <img src="../core-features/images/01-best-take.png" width="2400" height="1920" alt="In the transcript, the first try “So test. So today I wanna mm sorry, let me start again.” is struck out; the retake “So today I wanna show you how I edit a whole video” stays. A note on the cut says: False start, redone in next line.">
+        </picture>
+      </video>
+    </figure>
+  </section>
+
+  <section class="row" aria-labelledby="r2">
+    <div class="text reveal">
+      <h2 id="r2">Delete a word. It’s gone from the video.</h2>
+      <p>Your recording becomes text you can read. Select any words and press Delete: the video is cut there, and the pauses around them close up. Changed your mind? Press Delete again and they’re back.</p>
+    </div>
+    <figure class="pic">
+      <video muted playsinline preload="metadata" poster="../core-features/images/02-delete-a-word.webp" role="img" aria-label="The word “um” is deleted from the line “And then I um I let it cut.” and, at the same moment, the same spot on the video’s timeline below is cut out.">
+        <source src="../core-features/images/02-delete-a-word.webm" type="video/webm">
+        <source src="../core-features/images/02-delete-a-word.mp4" type="video/mp4">
+        <picture>
+          <source srcset="../core-features/images/02-delete-a-word.webp" type="image/webp">
+          <img src="../core-features/images/02-delete-a-word.png" width="2400" height="1920" alt="The word “um” is deleted from the line “And then I um I let it cut.” and, at the same moment, the same spot on the video’s timeline below is cut out.">
+        </picture>
+      </video>
+    </figure>
+  </section>
+
+  <section class="row" aria-labelledby="r3">
+    <div class="text reveal">
+      <h2 id="r3">Every cut, your call.</h2>
+      <p>Magic Cut walks you through each cut and plays the moment around it, so you hear exactly what changes. Press ✓ to accept the cut, or put the words back. Each cut you accept turns green.</p>
+    </div>
+    <figure class="pic">
+      <video muted playsinline preload="metadata" poster="../core-features/images/03-every-cut.webp" role="img" aria-label="Reviewing cuts: the accepted cuts on the timeline are outlined in green, the filler word “um” has been put back into its sentence, and the review reads: All done, 5 of 6 approved.">
+        <source src="../core-features/images/03-every-cut.webm" type="video/webm">
+        <source src="../core-features/images/03-every-cut.mp4" type="video/mp4">
+        <picture>
+          <source srcset="../core-features/images/03-every-cut.webp" type="image/webp">
+          <img src="../core-features/images/03-every-cut.png" width="2400" height="1920" alt="Reviewing cuts: the accepted cuts on the timeline are outlined in green, the filler word “um” has been put back into its sentence, and the review reads: All done, 5 of 6 approved.">
+        </picture>
+      </video>
+    </figure>
+  </section>
+
+  <p class="privacy">Transcribed on your Mac. Your video never leaves it.</p>
+
+  <section class="closing" aria-labelledby="c">
+    <img src="../../src-tauri/icons/128x128@2x.png" width="96" height="96" alt="">
+    <h2 class="display reveal" id="c"><span class="mess">Record messy.</span> <span>Post clean.</span></h2>
+    <p class="sub">Magic Cut for Mac.</p>
+    <button class="cta" id="again" type="button">
+      <svg viewBox="0 0 12 14" aria-hidden="true"><path d="M0 0v14l12-7z" fill="currentColor"/></svg>
+      Watch it with sound
+    </button>
+    <p class="fine">For macOS 13 or later. Magic Cut uses your Claude account to choose the cuts.</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var film = document.getElementById('film'), sound = document.getElementById('sound'), play = document.getElementById('play');
+
+  function showSound() {
+    sound.setAttribute('aria-pressed', String(!film.muted));
+    sound.setAttribute('aria-label', film.muted ? 'Sound on' : 'Sound off');
+  }
+  sound.addEventListener('click', function () {
+    film.muted = !film.muted;
+    if (!film.muted) film.play().catch(function () {});
+    showSound();
+  });
+
+  // Hero under Reduce Motion: the poster and a round play button; nothing moves until it is pressed.
+  if (calm) play.hidden = false;
+  play.addEventListener('click', function () { film.play().catch(function () {}); });
+  film.addEventListener('play', function () { play.hidden = true; });
+
+  // Closing: the whole film again, from the start, with the voice. Playback starts inside the click
+  // (browsers only allow sound from a press), then the page goes back up to it.
+  document.getElementById('again').addEventListener('click', function () {
+    film.currentTime = 0;
+    film.muted = false;
+    film.play().catch(function () {});
+    showSound();
+    var r = film.getBoundingClientRect(), y = scrollY + r.top;
+    var top = r.bottom + scrollY <= innerHeight ? 0 : Math.max(0, y - (innerHeight - r.height) / 2);
+    window.scrollTo({ top: top, behavior: calm ? 'auto' : 'smooth' });
+  });
+
+  if (!('IntersectionObserver' in window)) {
+    document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
+    return;
+  }
+
+  // Text: fades up once as it enters.
+  if (!calm) {
+    var fade = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); fade.unobserve(e.target); } });
+    }, { threshold: 0.2 });
+    document.querySelectorAll('.reveal').forEach(function (el) { fade.observe(el); });
+  }
+
+  // Feature pictures: under Reduce Motion they stay stills (the poster). Otherwise each loads when close,
+  // plays once at half in view and rests on its last frame (= the still). It replays from the start only after it
+  // has left the viewport completely and comes back.
+  if (calm) return;
+  var rows = document.querySelectorAll('.pic video');
+  var near = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      var v = e.target;
+      near.unobserve(v);
+      v.addEventListener('loadeddata', function () { if (!v.dataset.played) v.removeAttribute('poster'); }, { once: true });
+      v.preload = 'auto';
+      v.load();
+    });
+  }, { rootMargin: '50% 0px' });
+  var view = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      var v = e.target;
+      if (e.intersectionRatio >= 0.5 && !v.dataset.played) {
+        v.dataset.played = '1';
+        if (v.ended || v.currentTime > 0) v.currentTime = 0;
+        v.play().catch(function () {});
+      } else if (!e.isIntersecting && v.dataset.played) {
+        // Fully out of view: arm the next play, but keep resting on the finished frame until then.
+        delete v.dataset.played;
+      }
+    });
+  }, { threshold: [0, 0.5] });
+  rows.forEach(function (v) { near.observe(v); view.observe(v); });
+})();
+</script>
+</body>
+</html>
