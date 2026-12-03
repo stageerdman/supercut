@@ -39,7 +39,7 @@ The check script compares the page against this block. Change it here first.
 
 [hero h1, line 1, grey] Stumble all you want.
 [hero h1, line 2, white] Only your best take stays.
-[hero sub] Talk to camera and start over as often as you like. Magic Cut cuts the ums, pauses and false starts, and keeps the take you got right. You check every cut before you post.
+[hero sub] Talk to camera and start over as often as you like. Magic Cut for Mac cuts the ums, pauses and false starts, and keeps the take you got right. You check every cut before you post.
 [hero video label] Magic Cut demo: a talking-head recording is cut down to its best take.
 [sound button] Sound on / Sound off
 
@@ -50,7 +50,7 @@ The check script compares the page against this block. Change it here first.
 [row 2 body] Your recording becomes text you can read. Select any words and press Delete: the video is cut there, and the pauses around them close up. Changed your mind? Press Delete again and they're back.
 
 [row 3 h2] Every cut, your call.
-[row 3 body] Magic Cut walks you through each cut and plays the moment around it, so you hear exactly what changes. Press ✓ to accept the cut, or put the words back. Each cut you accept turns green.
+[row 3 body] Magic Cut walks you through each cut and plays the moment around it, so you hear exactly what changes. Approve the cut, or press Delete to put the words back. Each cut you approve turns green.
 
 [privacy] Transcribed on your Mac. Your video never leaves it.
 
@@ -63,7 +63,7 @@ The check script compares the page against this block. Change it here first.
 
 Copy rules (inherited, keep them): no time promise ("seconds", "instantly", "tonight", "one click" are out). Never
 "nothing leaves your Mac" or "works offline". No hint of interviews or two-person calls. Say "Magic Cut" (two words)
-and use the ✦ and ✓ glyphs as written. Typeset apostrophes as curly (’) on the page; the check script treats ' and ’
+and use the ✦ glyph as written. Name only the keys the pictures show (row 3 shows Delete, so no ✓ key). Typeset apostrophes as curly (’) on the page; the check script treats ' and ’
 as the same.
 
 **Why the fine print:** it's the honest limit (the Claude sign-in), and `features.md` says the closing part must say
