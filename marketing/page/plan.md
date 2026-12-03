@@ -42,6 +42,7 @@ The check script compares the page against this block. Change it here first.
 [hero sub] Talk to camera and start over as often as you like. Magic Cut cuts the ums, pauses and false starts, and keeps the take you got right. You check every cut before you post.
 [hero video label] Magic Cut demo: a talking-head recording is cut down to its best take.
 [sound button] Sound on / Sound off
+[pause button] Pause / Play
 
 [row 1 h2] Say it twice. Post it once.
 [row 1 body] Press ✦ Magic Cut and it reads your whole recording. It cuts the false starts, the ums and the long pauses, and it keeps the last good take of every line you said twice.

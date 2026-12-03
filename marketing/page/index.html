@@ -52,18 +52,22 @@
     display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #111;
     border-radius: 18px; box-shadow: 0 0 0 1px var(--line), 0 40px 120px -40px rgba(255,255,255,.08);
   }
-  .sound {
+  .film video { cursor: pointer; }
+  /* Two small round controls in the film's bottom-right corner: pause/play, then sound. */
+  .ctrl {
     position: absolute; right: 14px; bottom: 14px;
     width: 40px; height: 40px; border-radius: 20px; border: 0; padding: 0;
     background: rgba(0,0,0,.35); color: #fff; cursor: pointer;
     -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
     display: grid; place-items: center; opacity: .8; transition: opacity .2s;
   }
-  .sound:hover, .sound:focus-visible { opacity: 1; }
-  .sound svg { width: 18px; height: 18px; }
-  .sound .on { display: none; }
-  .sound[aria-pressed="true"] .on { display: block; }
-  .sound[aria-pressed="true"] .off { display: none; }
+  .ctrl:hover, .ctrl:focus-visible { opacity: 1; }
+  .ctrl svg { width: 18px; height: 18px; }
+  .pause { right: 62px; }
+  .pause svg { width: 14px; height: 14px; }
+  .sound .on, .pause .resume { display: none; }
+  .sound[aria-pressed="true"] .on, .pause.paused .resume { display: block; }
+  .sound[aria-pressed="true"] .off, .pause.paused .stop { display: none; }
   /* Reduce Motion: the film waits on its poster for a press. */
   .play {
     position: absolute; left: 50%; top: 50%; translate: -50% -50%;
@@ -95,7 +99,7 @@
     min-height: 90vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; padding: var(--rhythm) var(--side);
   }
-  .closing img { width: 96px; height: 96px; margin-bottom: clamp(24px, 4vh, 40px); }
+  .closing img { width: 96px; height: 96px; border-radius: 22%; margin-bottom: clamp(24px, 4vh, 40px); }
   .closing .sub { color: var(--ink); }
   .cta {
     margin-top: clamp(28px, 4vh, 40px); height: 48px; padding: 0 28px; border: 0; border-radius: 24px;
@@ -116,6 +120,8 @@
   .js .reveal.in { opacity: 1; transform: none; }
 
   @media (max-width: 860px) {
+    /* No full-height hero on narrow screens: on tall ones it left a black band, so row 1 now peeks in. */
+    .top { min-height: 0; }
     .hero { justify-content: flex-start; text-align: left; align-items: stretch; padding-top: 40px; }
     .hero .sub { margin-left: 0; text-wrap: pretty; }
     .display { font-size: clamp(36px, 10.5vw, 56px); }
@@ -159,7 +165,11 @@
       <button class="play" id="play" type="button" aria-label="Play" hidden>
         <svg viewBox="0 0 12 14" aria-hidden="true"><path d="M0 0v14l12-7z" fill="currentColor"/></svg>
       </button>
-      <button class="sound" id="sound" type="button" aria-label="Sound on" aria-pressed="false">
+      <button class="ctrl pause" id="pause" type="button" aria-label="Pause">
+        <svg class="stop" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 1h3.5v12H2zM8.5 1H12v12H8.5z" fill="currentColor"/></svg>
+        <svg class="resume" viewBox="0 0 12 14" aria-hidden="true"><path d="M1 0v14l11-7z" fill="currentColor"/></svg>
+      </button>
+      <button class="ctrl sound" id="sound" type="button" aria-label="Sound on" aria-pressed="false">
         <svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="m23 9-6 6M17 9l6 6"/></svg>
         <svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>
       </button>
@@ -252,6 +262,19 @@
   if (calm) play.hidden = false;
   play.addEventListener('click', function () { film.play().catch(function () {}); });
   film.addEventListener('play', function () { play.hidden = true; });
+
+  // Pause / play: a click on the film, or the small button beside sound. The button follows the film.
+  var pause = document.getElementById('pause');
+  function toggle() { if (film.paused) film.play().catch(function () {}); else film.pause(); }
+  function showPause() {
+    pause.classList.toggle('paused', film.paused);
+    pause.setAttribute('aria-label', film.paused ? 'Play' : 'Pause');
+  }
+  film.addEventListener('click', toggle);
+  pause.addEventListener('click', toggle);
+  film.addEventListener('play', showPause);
+  film.addEventListener('pause', showPause);
+  showPause();
 
   // Closing: the whole film again, from the start, with the voice. Playback starts inside the click
   // (browsers only allow sound from a press), then the page goes back up to it.
