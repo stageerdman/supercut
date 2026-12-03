@@ -74,6 +74,29 @@ console.log('Phase 2 · skeleton and hero');
   });
   ok(hero.ready >= 2, 'the hero film reaches readyState ≥ 2', hero);
   ok(hero.playing && hero.muted && hero.loop && hero.inline, 'the hero film autoplays muted, looped, inline', hero);
+
+  // The film can be stopped (WCAG 2.2.2): a click on it, or the small keyboard button beside sound.
+  // The button follows the film's play/pause events, which arrive a moment after the press.
+  const label = async () => { await page.waitForTimeout(200); return state(); };
+  const state = () => page.evaluate(() => ({ paused: document.getElementById('film').paused, label: document.getElementById('pause').getAttribute('aria-label') }));
+  const start = await label();
+  await page.click('#film');
+  const clicked = await label();
+  await page.click('#film');
+  const clickedAgain = await label();
+  ok(start.label === 'Pause' && clicked.paused && clicked.label === 'Play' && !clickedAgain.paused && clickedAgain.label === 'Pause',
+    'a click on the film pauses it and a second click plays it', { start, clicked, clickedAgain });
+  await page.evaluate(() => document.body.focus());
+  let tabbed = null;
+  for (let i = 0; i < 6 && tabbed !== 'pause'; i++) { await page.keyboard.press('Tab'); tabbed = await page.evaluate(() => document.activeElement.id); }
+  await page.keyboard.press('Enter');
+  const keyed = await label();
+  await page.keyboard.press('Enter');
+  const keyedAgain = await label();
+  ok(tabbed === 'pause' && keyed.paused && keyed.label === 'Play' && !keyedAgain.paused,
+    'the pause button is reachable by keyboard and toggles the film', { tabbed, keyed, keyedAgain });
+  const icon = await page.evaluate(() => getComputedStyle(document.querySelector('.closing img')).borderTopLeftRadius);
+  ok(icon === '22%', 'the closing app icon has the macOS rounded-square shape', icon);
   await page.evaluate(() => { const v = document.getElementById('film'); v.pause(); v.currentTime = 0; });
   await page.waitForTimeout(400);
   await page.screenshot({ path: resolve(shots, 'desktop-1440.png') });
@@ -89,6 +112,14 @@ console.log('Phase 2 · skeleton and hero');
   await p.page.screenshot({ path: resolve(shots, 'phone-390.png') });
   ok(p.errs.length === 0, 'no console errors at phone width', p.errs);
   await p.ctx.close();
+
+  // Tall narrow screens: no full-height hero, so row 1's headline peeks in above the fold.
+  for (const [w, h] of [[820, 1180], [390, 844]]) {
+    const t = await open(w, h);
+    const peek = await t.page.evaluate(() => Math.round(document.getElementById('r1').getBoundingClientRect().top - innerHeight));
+    ok(peek < 0, `row 1 headline peeks in at ${w}×${h}`, peek);
+    await t.ctx.close();
+  }
 }
 
 // ── Phase 3: the rows and the privacy line ───────────────────────────────────
@@ -202,6 +233,7 @@ console.log('Phase 4 · closing and polish');
   const pg = await page.evaluate(() => ({
     title: document.title, desc: document.querySelector('meta[name=description]').content,
     film: document.getElementById('film').getAttribute('aria-label'), sound: document.getElementById('sound').getAttribute('aria-label'),
+    pause: document.getElementById('pause').getAttribute('aria-label'),
     text: document.body.innerText,
   }));
   const body = norm(pg.text);
@@ -210,6 +242,7 @@ console.log('Phase 4 · closing and polish');
     if (label === 'meta description') return norm(pg.desc) !== text;
     if (label === 'hero video label') return norm(pg.film) !== text;
     if (label === 'sound button') return !text.split(' / ').includes(pg.sound);
+    if (label === 'pause button') return !text.split(' / ').includes(pg.pause);
     return !body.includes(text);
   });
   ok(misses.length === 0, `all ${copy.length} lines of the plan's copy are on the page`, misses.map((m) => m.label));
