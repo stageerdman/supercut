@@ -68,7 +68,7 @@ export const CAM = [
 export const EV = {
   open: 3.699, // the project is open before the window fades up (not seen)
   ptrIn: 6.2, ptrRest: 7.7, // drift in from lower right, rest on ✦ Magic Cut
-  magic: 7.95, glowMs: 0.2, // press (120 ms) + soft coral glow; done by 8.15: a 0.85 s hold to 9.00
+  magic: 7.9, glowMs: 0.2, // press (120 ms) + soft coral glow; done by 8.10: a 0.9 s hold to 9.00
   done: 9.3, // the run answers mid-glide, toolbar off screen (its result is hidden until the cuts land)
   cutsFrom: 9.7, cutsTo: 10.95, // the cuts land left to right (last in by 11.15: a 0.85 s hold); the readout counts down in step
   vanishFrom: 12.7, vanishStep: 0.15, fadeMs: 0.2, closeMs: 0.2,

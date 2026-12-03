@@ -19,15 +19,14 @@ node check.mjs              # duration, frames and size read from the mp4 + cont
 node mov.mjs                # ../web/…mp4 -> ../magiccut-loop_1080p.mov (streams copied; checks both decode the same)
 ```
 
-`../magiccut-loop_1080p.mov` is the shipped v1.1 film in a QuickTime container: H.264 High 1080p60 + AAC, 29.47 s,
-1768 frames, 7.26 MB, decoding identical to the web MP4. Not ProRes: transcoding the 1.9 Mb/s MP4 to ProRes would
-make it about 1.5 GB (too large for git) without adding any detail.
+`../magiccut-loop_1080p.mov` is the shipped v2 film in a QuickTime container: H.264 High 1080p60 + AAC, 25.13 s,
+1508 frames, 6.93 MB, decoding identical to the web MP4. Not ProRes: it would be about 1.3 GB without adding detail.
 
-Last render: 29.47 s, 1768 frames at 60 fps, 1920x1080; MP4 7.26 MB (H.264 High, faststart), WebM 5.34 MB (VP9);
-sound −16.4 LUFS, true peak −1.2 dBFS. A frame rendered alone (`--at`) matches the same frame of a full run by eye
-(not byte for byte: video decoding and font rasterising vary by a few pixels).
+Last render (v2): 25.13 s, 1508 frames at 60 fps, 1920x1080; MP4 6.93 MB (H.264 High, faststart), WebM 4.43 MB (VP9);
+sound -16.3 LUFS, true peak -1.4 dBFS. `node measure.mjs [file]` prints where the app beats move and hold (the pacing
+table in update v2.md). `node frames.mjs --range 7.85 8.4` re-renders only part of work/frames/ after a small change.
 
-Needs `../footage/raw.mov` (kept out of git; 43.6 s, OBS, voice on audio track 1). Check single frames with
+Needs `../footage/raw.mov` (43.6 s, OBS, voice on audio track 1) and `../footage/raw – cut.mp4` (the user's cut, 10.13 s), both kept out of git. Check single frames with
 `node frames.mjs --at 6.3 9.8` (to `work/stills/`) and `node sheet.mjs out.jpg a.png b.png ...` (contact sheet).
 
 ## Files

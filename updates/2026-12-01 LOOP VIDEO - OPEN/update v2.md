@@ -72,9 +72,40 @@ watched three loops and signs it.
 - [x] Phase 2: footage and the truth. Cut list `render/data/film-cuts.json` (9 cuts, aligned by `align.mjs`); crop
   `scale=1920:-2,crop=1920:1080:0:24` for both files; seam (`render/seam.mjs`): raw 17.30 s and the clean file's last
   frame match in framing and light, mouth closed on both, so no trim needed. Captions from the clean file's words.
-- [ ] Phase 3: new beats.
-- [ ] Phase 4: render and pacing check.
-- [ ] Phase 5: ship.
+- [x] Phase 3: new beats. `film.mjs`, `director.html`, `frames.mjs`, `encode.mjs` rewritten for v2; review and export
+  events gone. Mid-beat stills on contact sheets (`render/work/check/`, not in git): each shows its one thing, nothing
+  over the action. Fixes from the stills: the transcript framing dropped to keep the toolbar ("Review cuts") out of
+  shot. Every departure from the board: `render/README.md` and `wiki.md`.
+- [x] Phase 4: render and pacing check. 25.13 s, 1508 frames, 60 fps, MP4 6.93 MB, WebM 4.43 MB, −16.3 LUFS, true
+  peak −1.4 dBFS. Frame 0 and the last frame match at the seam (no caption, mouth closed, same crop). Pacing table
+  below. **Not done:** the outside first-time viewer. Columbo agreed to look without reading the board but can't open
+  files outside the main checkout, so that check goes to Steve's three-loop review.
+- [x] Phase 5: ship. `web/` files replaced (same names), `magiccut-demo` redeployed; `web-deploy/check.mjs`: all 200,
+  MP4 6,933,834 bytes live on https://magiccut-demo.erdman.xyz/. `render/pageshot.mjs`: plays muted at once in
+  Chromium and WebKit at desktop, phone and ultrawide sizes, sound toggle works, no errors. `../magiccut-loop_1080p.mov`
+  refreshed (`mov.mjs`: decodes identical to the MP4); hero mockup shots refreshed (`heroshot.mjs`). Waiting on Steve's
+  sign-off after three loops on a laptop and a phone.
+
+## Pacing, measured (Phase 4)
+Measured in the shipped MP4 by `render/measure.mjs`. It compares each frame with the one 67 ms earlier and takes the
+largest change in any small tile, so a block landing counts as motion. It is strict: holds read ~0.05 s short.
+"Hold" = from the beat's action being done to the beat's end. It includes the super's 160 ms exit, which closes
+the beat. Footage beats 1 and 8 run at the file's own cuts (beat 8 is the user's cut, played as it is).
+
+| # | Beat | Planned | Measured | Action / move (measured) | End hold (measured) | Rule |
+|---|---|---|---|---|---|---|
+| 1 | The mess | 0.00–3.70 (3.70) | 0.00–3.70 (3.70) | footage, caption 0.30–5.00 | — (freezes) | ≥ 1.5 ✓ |
+| 2 | Stop. | 3.70–5.20 (1.50) | 3.70–5.20 (1.50) | dim + button in 3.70–4.00 | 4.00–5.02 = 1.02, then button out | ≥ 1.5, hold ≥ 0.8 ✓ |
+| 3 | Into the app | 5.20–6.00 (0.80) | 5.20–6.00 (0.80) | shrink + fade up 0.80 | — (continuous) | move ≥ 0.8 ✓ |
+| 4 | One press | 6.00–9.00 (3.00) | 6.00–9.00 (3.00) | wide hold to 6.9; pointer 6.20–7.65; glide 6.90–7.50; press + glow 7.90–8.17 | 8.17–9.00 = 0.83 | ≥ 1.5, move ≥ 0.8 (glide 0.6 inside a 3.0 beat, as boarded), hold ✓ |
+| 5 | It cuts the video | 9.00–12.00 (3.00) | 9.00–12.00 (3.00) | glide 9.00–9.65; 8 blocks land 9.75–11.00 | 11.00–12.00 = 1.00 | ✓ |
+| 6 | The words vanish | 12.00–15.00 (3.00) | 12.00–15.00 (3.00) | glide 12.03–12.65; words fold 12.73–13.47 | 13.47–15.00 = 1.53 | ✓ |
+| 7 | Out of the app | 15.00–15.80 (0.80) | 15.00–15.80 (0.80) | grow out 0.80 | — (continuous) | move ≥ 0.8 ✓ |
+| 8 | Clean | 15.80–25.13 (9.33) | 15.80–25.13 (9.33) | the user's cut; captions; end super 20.80–24.30 | last caption ends 24.83 (0.3 s before the loop) | ✓ |
+
+Changed from the board for the holds: the press moved from 8.00 to 7.90 s and its glow from 250 to 200 ms (beat 4
+hold 0.75 → 0.83 s); the last cut block lands at 10.95 s, not 11.00. The camera glides are 600 ms as boarded (rule 4).
+They sit inside 3.0 s beats, so the 0.8 s move rule is read as applying to the beat-long moves (beats 3 and 7).
 
 ## Next
-Shutter starts Phase 2. `render/footprobe.mjs <file> [every s]` prints a file's streams and saves stills (dev aid).
+Steve: watch three loops on a laptop and a phone at https://magiccut-demo.erdman.xyz/ and sign it.

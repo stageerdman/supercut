@@ -4,6 +4,7 @@
 // supers per frame. The run's result (the cut blocks, the strikes, the readout) is shown landing block by block.
 //   node frames.mjs                 every app frame
 //   node frames.mjs --at 6.3 9.8    stills only, to work/stills/at_6.30.png ...
+//   node frames.mjs --range 7.8 8.4 only the app frames in [7.8, 8.4) (to patch a full render after a small change)
 //   node frames.mjs --overlays      the caption and end-super layers for the footage, to work/overlays/
 import { chromium } from 'playwright';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ const here = (p) => new URL(p, import.meta.url).pathname;
 const args = process.argv.slice(2);
 const ats = args.includes('--at') ? args.slice(args.indexOf('--at') + 1).map(Number) : null;
 const overlays = args.includes('--overlays');
+const range = args.includes('--range') ? args.slice(args.indexOf('--range') + 1, args.indexOf('--range') + 3).map(Number) : null;
 
 const srv = await serve();
 const browser = await chromium.launch();
@@ -199,8 +201,9 @@ const first = Math.round(APP_FROM * FPS);
 const last = Math.round(APP_TO * FPS);
 for (let f = first; f < last; f++) {
   const t = f / FPS;
-  const want = ats ? ats.some((a) => Math.round(a * FPS) === f) : true;
+  const want = ats ? ats.some((a) => Math.round(a * FPS) === f) : range ? t >= range[0] - 1e-9 && t < range[1] : true;
   if (ats && f > Math.max(...ats.map((a) => Math.round(a * FPS)))) break;
+  if (range && t >= range[1]) break;
   while (next < events.length && events[next][0] <= t) await events[next++][1]();
   if (!want) continue;
 
