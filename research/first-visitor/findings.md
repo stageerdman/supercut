@@ -32,15 +32,23 @@ creator who has never heard of Magic Cut.
    question for Steve's plan, not a bug.
 
 ## After fixes
-Status on 2026-12-03: **pending.** Jony took findings 1–3 as his own whiteboard task (branch
-`studio/columbo-here-i-ran-a-first-visitor-test-6b55aea2`). At the time of writing that branch and `origin/main` have
-no new commits on `marketing/page/index.html`, so nothing can be re-tested yet.
+Status on 2026-12-03: **confirmed. The final file is good.** I merged Jony's commit 9bac3ec into this branch, then re-ran
+`node research/first-visitor/walk.mjs` (fresh shots in `shots/`) and `node marketing/page/check.mjs` (all 48 checks
+pass, including the 5 new ones for these fixes).
 
-How to confirm once it lands (anyone can do it): merge main and run `node research/first-visitor/walk.mjs`, then check:
-- [ ] Clicking the hero film pauses it and clicking again resumes. A pause/play button sits next to the sound button
-      and works from the keyboard (Tab, then Space/Enter).
-- [ ] The closing icon has rounded macOS corners (about 22%) and a soft shadow. It no longer reads as a hard square.
-- [ ] The `820x1180` and `390x844` first-screen shots show row 1's headline peeking in, with no empty black band.
-- [ ] No console errors and no horizontal scroll at any of the 5 sizes, and `node marketing/page/check.mjs` passes.
+- [x] **Film pause (finding 1).** A click on the film pauses it and a second click plays it again. A Pause/Play button
+      now sits next to the sound button in the same style, and it works from the keyboard (check.mjs: "a click on the
+      film pauses it…" and "the pause button is reachable by keyboard…"). The ⏸ glyph that's part of the film itself
+      is still there, but clicking it now really pauses, so the visitor's guess is right. The "is it broken?" moment
+      is gone. Shot: `ipad-820x1180-0-first5s.png`.
+- [x] **Closing icon (finding 2).** The icon has macOS rounded-square corners and reads as an app icon, not a
+      placeholder. Shot: `ipad-820x1180-5-closing.png`.
+- [x] **Tall-screen gap (finding 3).** At 820×1180, row 1's headline "Say it twice. Post it once." and its first
+      lines of body text show on the first screen. At 390×844 the headline and two lines of body show. The page no
+      longer looks like it ends after the film. Shots: `ipad-820x1180-0-first5s.png`, `iphone-390x844-0-first5s.png`.
+- [x] No console errors and no horizontal scroll at any of the 5 sizes (scroll width = screen width in every walk). The
+      closing "Watch it with sound" still rewinds the film and unmutes it.
 
-Findings 4 and 5 go to Steve and aren't part of this round.
+Leftovers for Jony: none.
+Findings 4 (row 3 picture shows ⌫ but the text says "Press ✓") and 5 ("for Mac" only appears at the bottom) are still
+open. They're copy/asset questions for Steve and weren't part of this round.
