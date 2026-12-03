@@ -1,0 +1,15 @@
+{
+  "about": "The cuts the film shows: the ones that really make footage/raw – cut.mp4 (clean-cut.json, aligned by align.mjs), in magic-run.json's cut format so the app takes them from auto_cut. The head cut is split where Magic split it (test line / false start). Kinds and reasons are Magic's own labels for the same stretches. Raw word 46 'I' is stamped by Parakeet at 40.384-40.624 but is heard after 40.767 (speech span 40.768-41.504) and is in the clean file: the film keeps it unstruck (frames.mjs, from clean-words.json's kept flags).",
+  "cuts": [
+    { "line": 1, "part": 1, "s": 0, "e": 17.286, "reason": "Test line, not real content", "kind": "other", "source": "claude", "op": "line" },
+    { "line": 2, "part": 1, "s": 17.286, "e": 22.5, "reason": "False start, redone in next line", "kind": "stumble", "source": "claude", "op": "line" },
+    { "line": 3, "part": 1, "s": 26.501, "e": 27.101, "reason": "Long pause", "kind": "pause", "source": "rule", "op": "pause" },
+    { "line": 3, "part": 1, "s": 27.901, "e": 28.235, "reason": "Long pause", "kind": "pause", "source": "rule", "op": "pause" },
+    { "line": 3, "part": 1, "s": 29.001, "e": 31.835, "reason": "Long pause", "kind": "pause", "source": "rule", "op": "pause" },
+    { "line": 4, "part": 1, "s": 32.536, "e": 35.803, "reason": "Abandoned start, restarted right after", "kind": "stumble", "source": "claude", "op": "words" },
+    { "line": 4, "part": 1, "s": 37.866, "e": 38.099, "reason": "Long pause", "kind": "pause", "source": "rule", "op": "pause" },
+    { "line": 5, "part": 1, "s": 39.067, "e": 40.767, "reason": "Filler, adds nothing", "kind": "filler", "source": "claude", "op": "words" },
+    { "line": 5, "part": 1, "s": 41.643, "e": 43.567, "reason": "Long pause", "kind": "pause", "source": "rule", "op": "pause" }
+  ],
+  "notes": []
+}
