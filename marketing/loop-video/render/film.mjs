@@ -53,7 +53,7 @@ export const TARGETS = {
   toolbar: { k: 1.8, cx: 907, cy: 300 }, // the status line and ✦ Magic Cut, top right
   // All 8 cut blocks (app x 16-1297) and the length readout, above the super band. ~2x can't hold all 8: 1.45x.
   timeline: { k: 1.45, cx: 670, cy: 880 - 290 / 1.45 },
-  transcript: { k: 2.6, cx: 1280, cy: 220 }, // the lines that hold cuts (app y 121-290)
+  transcript: { k: 2.6, cx: 1280, cy: 255 }, // the lines that hold cuts (app y 121-290), toolbar out of frame
 };
 export const CAM = [
   { at: 3.7, to: 'player' },
@@ -68,9 +68,9 @@ export const CAM = [
 export const EV = {
   open: 3.699, // the project is open before the window fades up (not seen)
   ptrIn: 6.2, ptrRest: 7.7, // drift in from lower right, rest on ✦ Magic Cut
-  magic: 8.0, glowMs: 0.25, // press (120 ms) + soft coral glow
+  magic: 7.95, glowMs: 0.2, // press (120 ms) + soft coral glow; done by 8.15: a 0.85 s hold to 9.00
   done: 9.3, // the run answers mid-glide, toolbar off screen (its result is hidden until the cuts land)
-  cutsFrom: 9.7, cutsTo: 11.0, // the cuts land left to right; the readout counts down in step
+  cutsFrom: 9.7, cutsTo: 10.95, // the cuts land left to right (last in by 11.15: a 0.85 s hold); the readout counts down in step
   vanishFrom: 12.7, vanishStep: 0.15, fadeMs: 0.2, closeMs: 0.2,
 };
 export const PRESS_MS = 0.12;

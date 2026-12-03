@@ -7,7 +7,8 @@ import ffmpeg from 'ffmpeg-static';
 
 const here = (p) => new URL(p, import.meta.url).pathname;
 const [file = here('work/out/magiccut-loop_1080p.mp4'), ...ts] = process.argv.slice(2);
-const times = ts.length ? ts.map(Number) : [0, 1.8, 3.68, 3.72, 5.5, 6.3, 7.5, 9.8, 12.0, 13.9, 14.5, 14.88, 15.0, 18.0, 22.0, 26.5, 29.3, 29.45];
+// v2: both sides of the freeze, each beat's mid-point and hold, the grow-out, the clean beat and both sides of the seam.
+const times = ts.length ? ts.map(Number) : [0, 1.85, 3.68, 3.72, 4.45, 5.6, 7.5, 8.05, 10.5, 11.5, 13.5, 14.5, 15.4, 16.5, 19.0, 22.0, 24.9, 25.1];
 mkdirSync(here('work/check'), { recursive: true });
 
 const info = spawnSync(ffmpeg, ['-hide_banner', '-i', file, '-map', '0:v:0', '-f', 'null', '-'], { encoding: 'utf8' }).stderr;

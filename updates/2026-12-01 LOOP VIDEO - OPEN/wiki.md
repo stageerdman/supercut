@@ -43,5 +43,11 @@ Decisions and the reasons behind them. Durable, not status.
   the run's cut only covers "um the": the engine appears to shrink that word cut (worth a look by the app's owners).
   **Decision:** the film's timeline and transcript show the cuts that make the user's file, not the Magic run's,
   as this wiki already says. The film never says the cut list came from one run.
+- **Where the rendered v2 differs from the board (Shutter, 2026-12-03).** (1) The user's cut has 9 cuts; the first
+  two touch, so the app draws 8 blocks, and they land one every 186 ms (board: six at 260 ms) in the same
+  9.70–11.00 s window. (2) Given those cuts, the app strikes three words the user's file keeps ("evening.", "The",
+  the second "I"): short pause cuts overlap Parakeet's stamps for them. The film shows those three plain and folds
+  away only the words the file really drops, so the transcript left on screen is what he says in beat 8. (3) The
+  timeline is framed at 1.45× (at ~2× the 8 blocks don't fit), the transcript at 2.6× (readable on a phone).
 - **Headroom is not budget.** The board runs 28 s of a 30 s limit; the 2 s are there for timing fixes, not for a
   fourth point.

@@ -1,16 +1,18 @@
 # Loop video render
 
-Renders the MagicCut loop video (`../storyboard.md`) from the real footage and the real app. Nothing is mocked up:
-the app shots are the real app (`src/`) running in Chromium, fed the real transcript and the real Magic run through a
-stand-in for the Tauri bridge; the footage shots are the real recording, cut on the run's real joins.
+Renders the MagicCut loop video v2 (`../storyboard.md`) from the real footage and the real app. Nothing is mocked
+up: the app beats are the real app (`src/`) running in Chromium, fed the real transcript and the cuts that really make
+the user's final cut through a stand-in for the Tauri bridge; the footage beats are the real recording (`raw.mov`)
+and the user's own cut (`raw – cut.mp4`), played as it is.
 
 ## Run it
 
 ```
+npm run css                 # at the repo root, once per checkout (src/app.css is gitignored; else the app is unstyled)
 cd marketing/loop-video/render
 npm install                 # Playwright + ffmpeg-static (once); npx playwright install chromium if asked
-node prep.mjs               # work/raw.webm (player proxy) + work/waveform.json (real peaks)
-node frames.mjs             # app shots 2-8 -> work/frames/ (about 3 min)
+node prep.mjs               # work/raw.webm (player proxy), work/waveform.json (real peaks), work/foot/ (footage layer)
+node frames.mjs             # beats 2-7 (3.70-15.80 s) -> work/frames/ (726 frames)
 node frames.mjs --overlays  # captions + end super layers -> work/overlays/
 node encode.mjs             # -> work/out/ (master .mkv, 1080p .mp4 and .webm, poster .jpg)
 node check.mjs              # duration, frames and size read from the mp4 + contact sheets in work/check/
@@ -34,11 +36,13 @@ Needs `../footage/raw.mov` (kept out of git; 43.6 s, OBS, voice on audio track 1
 |---|---|
 | `data/words.json` | Parakeet's words and speech spans for raw.mov (the app's own model) |
 | `data/magic-run.json`, `.md` | The real Magic run on those words (3 runs gave the same 6 cuts) |
+| `data/clean-words.json`, `data/film-cuts.json` | The user's cut transcribed and aligned to raw.mov (`align.mjs`); the 9 cuts that make it |
 | `seed.mjs` | Builds the demo project from the data; the fake Tauri bridge |
-| `film.mjs` | The timeline: shots, events, supers, captions, the clean cut's spans |
-| `director.html` | The stage: app iframe as a window on black, camera, pointer, tooltip, supers, captions |
+| `film.mjs` | The timeline: beats, camera targets, events, supers, captions from the clean file's words |
+| `director.html` | The stage: app iframe as a window on black, camera, footage layer, pause button, pointer, supers, captions |
 | `frames.mjs` | Drives the app and writes the app frames; `--overlays` writes the caption layers |
-| `encode.mjs` | ffmpeg: raw shot + app frames + clean cut + sound + captions -> outputs |
+| `encode.mjs` | ffmpeg: raw beat + app frames + the user's cut + sound + captions -> outputs |
+| `layout.mjs`, `seam.mjs`, `footprobe.mjs` | Dev aids: the app's rects, the loop seam stills, a file's streams |
 | `server.mjs` | Static server (repo root + director), with byte ranges so the player can seek |
 | `probe.mjs`, `sheet.mjs` | Dev aids |
 
@@ -48,15 +52,20 @@ Needs `../footage/raw.mov` (kept out of git; 43.6 s, OBS, voice on audio track 1
 `raw|<absolute path to raw.mov>|0|44`, then `REAL_CLIPS=<path to that list> npm run real-videos` from the repo root.
 Copy `raw.words.json` to `data/words.json` and `raw.run1.json` / `.md` to `data/magic-run.*`.
 
-## Where the film differs from the storyboard, and why
+## Where the film (v2) differs from the storyboard, and why
 
-- The real clean take is 15.3 s long (the storyboard planned about 9 s), so the app shots are shorter (3.7-14.2 s)
-  and the clean cut starts in shot 8, inside the player, as the window falls away. Total 29.5 s.
-- The clean cut starts at the first kept word. The app's export also keeps the 8 s of silence before the first word,
-  which no one would post.
-- Magic kept "The trick is no, okay": the film shows what the real run cut, as the storyboard asks.
-- The counter reads "1–2 of 6" (the real run has 6 cuts; the first two are reviewed together).
-- Shot 7: frames.mjs lifts the export popover to z-index 20. In the app the popover and the transcript divider are
-  both z-10 and the divider comes later in the DOM, so its 1 px hairline draws across the popover (an app bug).
-- Supers take an optional `x` (centre on screen) and `y` (top, with `top: true`) in film.mjs; shot 4's sits on the
-  dark wall left of the speaker's head.
+- **9 cuts, 8 blocks, ~186 ms apart.** The board planned six cuts 260 ms apart. The cut list that really makes
+  `raw – cut.mp4` (`data/film-cuts.json`) has 9 cuts; the first two touch (test line + false start), so the app
+  draws them as one block. 8 blocks land in the same 9.70–11.00 s window, one every 186 ms.
+- **Three words stay unstruck.** The app strikes every word whose timing overlaps a cut by half, so it also strikes
+  "evening.", "The" and the second "I" (pause cuts overlap Parakeet's stamps for them). All three are heard in the
+  user's file, so the film shows them plain and only folds away the words the file really drops:
+  "So test. So today I wanna mm sorry, let me start again.", "no, okay um the trick is" and "um".
+- **Timeline at 1.45×, transcript at 2.6×** (the board said ~2×): at 2× the 8 blocks (app x 16–1297) don't fit
+  the frame; 2.6× makes the transcript's small text read on a phone and still keeps its lines above the super band.
+- **The run answers at 9.30 s**, mid-glide with the toolbar off screen; its result (blocks, strikes, the status
+  line's final text, the length readout) is held back and shown landing block by block from 9.70 s.
+- **Magic's own run differs from the user's cut**: it cut "um the" but kept "no, okay … trick is". The film shows
+  the user's cuts (the ones that make the final footage); see `updates/2026-12-01 LOOP VIDEO - OPEN/wiki.md`.
+- **The footage layer.** Beats 2–3 and 7 draw the full-resolution footage (`work/foot/`, from `prep.mjs`) over the
+  player's picture rect so the frozen frame and the clean file's first 0.8 s stay sharp as the camera moves.

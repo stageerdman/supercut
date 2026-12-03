@@ -1,14 +1,15 @@
-// Step 2 of a render: the app shots (2-8) as PNG frames, 1920x1080, 60 fps, into work/frames/app_00000.png...
+// Step 2 of a render: beats 2-7 (film 3.70-15.80) as PNG frames, 1920x1080, 60 fps, into work/frames/app_00000.png...
 // The real app (src/) runs in director.html's iframe with the seed's fake Tauri bridge; this script presses the
-// real buttons at the storyboard's times and paints camera, pointer, tooltip and supers per frame.
+// real ✦ Magic Cut at the storyboard's time and paints camera, window fade, footage layer, pause button, pointer and
+// supers per frame. The run's result (the cut blocks, the strikes, the readout) is shown landing block by block.
 //   node frames.mjs                 every app frame
 //   node frames.mjs --at 6.3 9.8    stills only, to work/stills/at_6.30.png ...
 //   node frames.mjs --overlays      the caption and end-super layers for the footage, to work/overlays/
 import { chromium } from 'playwright';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { serve } from './server.mjs';
 import { bridgeScript } from './seed.mjs';
-import { FPS, seed, SHOTS, EV, SUPERS, CAPTIONS, JOINS, PAUSED_AT, APP_FROM, APP_TO, CLEAN_AT, cleanToSource } from './film.mjs';
+import { FPS, seed, EV, STOP, SUPERS, SUPER_IN, SUPER_OUT, CAPTIONS, CAM, TARGETS, APP_FROM, APP_TO, CLEAN_AT, FREEZE_SRC, PRESS_MS } from './film.mjs';
 
 const here = (p) => new URL(p, import.meta.url).pathname;
 const args = process.argv.slice(2);
@@ -25,8 +26,7 @@ await page.goto(srv.url + '/director.html');
 if (overlays) {
   mkdirSync(here('work/overlays'), { recursive: true });
   await page.evaluate(() => { document.documentElement.style.background = document.body.style.background = 'transparent'; });
-  const none = { cam: { k: 1, tx: 0, ty: 0 }, foot: 0 };
-  await page.evaluate(() => { document.getElementById('win').style.display = 'none'; });
+  const none = { cam: { k: 1, tx: 0, ty: 0 }, win: 0 };
   for (const [i, c] of CAPTIONS.entries()) {
     await page.evaluate((s) => window.paint(s), { ...none, cap: c.text });
     await page.screenshot({ path: here(`work/overlays/cap_${i}.png`), omitBackground: true });
@@ -42,11 +42,7 @@ if (overlays) {
 const app = page.frame({ url: /\/src\/index\.html/ }) ?? (await (await page.$('#app')).contentFrame());
 await app.waitForSelector('[data-card="demo"]');
 await app.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}' });
-// The transcript divider (z-10, later in the DOM) paints its hairline over the export popover (also z-10): lift the popover.
-await app.addStyleTag({ content: '#export-popup{z-index:20}' });
 
-// ---- helpers in the app ----
-const rect = (sel) => app.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height, left: r.x, top: r.y }; }, sel);
 const click = (sel) => app.evaluate((s) => document.querySelector(s).click(), sel);
 const settle = (ms = 250) => page.waitForTimeout(ms);
 async function seek(t) {
@@ -64,108 +60,143 @@ async function seek(t) {
   }, t);
 }
 
-const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+// ---- motion ----
+const clamp = (x) => Math.min(1, Math.max(0, x));
+const ease = (x) => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
 const lerp = (a, b, x) => a + (b - a) * x;
-const camOf = ({ k, cx, cy }) => ({ k, tx: 960 - k * cx, ty: 540 - k * cy });
-const shotAt = (t) => SHOTS.filter((s) => s.at <= t + 1e-9).at(-1);
+const ramp = (t, a, d) => clamp((t - a) / d);
 
-// ---- pointer paths: [from point or selector, to point or selector, t0, t1], resolved when first needed ----
-const PATHS = [
-  { from: [880, 330], to: '#magic', t0: 4.75, t1: 5.3, until: 5.9, clicks: [EV.magic] },
-  { from: 'w5+', to: 'w5', t0: 8.9, t1: 9.45, until: 10.5, clicks: [] },
-  { from: [1060, 330], to: '#review', t0: 10.5, t1: 10.82, until: 11.0, clicks: [EV.review] },
-  { from: '#review', to: '[title^="Looks good"]', t0: 11.0, t1: 11.45, until: 13.1, clicks: EV.checks },
-  { from: [1150, 260], to: '#export', t0: 13.1, t1: 13.38, until: 13.5, clicks: [EV.exportBtn] },
-  { from: '#export', to: '#export-popup [data-primary]', t0: 13.5, t1: 13.74, until: CLEAN_AT, clicks: [EV.exportGo] },
-];
-const resolved = new Map();
-async function point(p) {
-  if (Array.isArray(p)) return { x: p[0], y: p[1] };
-  if (resolved.has(p)) return resolved.get(p);
-  let r;
-  if (p === 'w5' || p === 'w5+') {
-    const w = await rect('#w-1-5');
-    r = p === 'w5' ? { x: w.x, y: w.y + w.h / 2 + 1 } : { x: w.x + 70, y: w.y + 90 };
-  } else r = await rect(p);
-  resolved.set(p, r);
-  return r;
-}
-async function pointer(t, k) {
-  const path = PATHS.find((p) => t >= p.t0 && t < p.until);
-  if (!path) return null;
-  const a = await point(path.from);
-  const b = await point(path.to);
-  const x = ease((t - path.t0) / (path.t1 - path.t0));
-  const down = path.clicks.some((c) => t >= c - 0.06 && t < c + 0.06);
-  return { x: lerp(a.x, b.x, x), y: lerp(a.y, b.y, x), down, scale: 1.25 / k };
+function camAt(t) {
+  let cur = TARGETS[CAM[0].to];
+  for (const m of CAM.slice(1)) {
+    if (t <= m.from) break;
+    const to = TARGETS[m.to];
+    const x = ease((t - m.from) / (m.at - m.from));
+    cur = { k: Math.exp(lerp(Math.log(cur.k), Math.log(to.k), x)), cx: lerp(cur.cx, to.cx, x), cy: lerp(cur.cy, to.cy, x) };
+  }
+  return { k: cur.k, tx: 960 - cur.k * cur.cx, ty: 540 - cur.k * cur.cy };
 }
 
-// ---- the cascade: Magic's cuts land one by one, the readout counts down ----
-async function cascade(t) {
-  const landed = Math.floor((t - EV.done) / EV.cascadeStep) + 1;
-  const x = Math.min(1, Math.max(0, (t - EV.done) / (EV.countTo - EV.done)));
-  const shown = lerp(seed.seconds, seed.seconds - seed.cuts.reduce((n, c) => n + c.e - c.s, 0), 1 - Math.pow(1 - x, 3));
-  await app.evaluate(({ cuts, words, landed, shown, settled }) => {
-    const sorted = [...cuts].sort((a, b) => a.s - b.s);
-    sorted.forEach((c, i) => {
-      const on = i < landed;
-      words.forEach((w, j) => {
-        if (Math.min(w.e, c.e) - Math.max(w.s, c.s) < 0.5 * (w.e - w.s)) return;
-        const el = document.getElementById(`w-1-${j}`);
-        if (el) Object.assign(el.style, on ? { textDecorationLine: '', color: '' } : { textDecorationLine: 'none', color: 'inherit' });
-      });
-      document.querySelectorAll('#timeline [data-cut]').forEach((b) => {
-        const s = Number(b.querySelector('[data-edge="s"]')?.getAttribute('aria-valuenow'));
-        if (Math.abs(s - c.s) < 0.06) b.style.visibility = on ? '' : 'hidden';
-      });
-    });
-    const time = document.getElementById('time');
-    const status = document.getElementById('status');
-    window.__final ??= { time: time.textContent, status: status.textContent };
-    const mm = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    if (settled) {
-      time.textContent = window.__final.time;
-      status.textContent = window.__final.status;
-    } else {
-      time.textContent = window.__final.time.split(' / ')[0] + ' / ' + mm(shown);
-      status.textContent = window.__running ?? '';
+const PIC = { x: 72.1, y: 52, w: 975.8, h: 632 }; // the player's picture in the app (layout.mjs)
+const FOOT_DIR = '/marketing/loop-video/render/work/foot/';
+function footAt(t, cam) {
+  let src = null;
+  if (t < STOP.shrink[1]) src = 'freeze.png';
+  else if (t >= CLEAN_AT) src = `clean_${String(Math.min(24, Math.round((t - CLEAN_AT) * 30))).padStart(3, '0')}.png`;
+  if (!src) return null;
+  const dim = t < STOP.shrink[0] ? STOP.dim * ramp(t, STOP.dimFrom, STOP.dimMs) : t < STOP.shrink[1] ? STOP.dim * (1 - ease(ramp(t, STOP.shrink[0], STOP.shrink[1] - STOP.shrink[0]))) : 0;
+  return { src: FOOT_DIR + src, x: cam.k * PIC.x + cam.tx, y: cam.k * PIC.y + cam.ty, w: cam.k * PIC.w, h: cam.k * PIC.h, dim };
+}
+function winAt(t) {
+  if (t < STOP.shrink[0]) return 0;
+  if (t < CLEAN_AT) return ease(ramp(t, STOP.shrink[0], STOP.shrink[1] - STOP.shrink[0]));
+  return 1 - ease(ramp(t, CLEAN_AT, APP_TO - CLEAN_AT));
+}
+function btnAt(t) {
+  if (t < STOP.btnIn || t >= STOP.btnOut + STOP.btnOutMs) return null;
+  const x = ramp(t, STOP.btnIn, STOP.btnInMs);
+  return { a: x * (1 - ramp(t, STOP.btnOut, STOP.btnOutMs)), s: 0.9 + 0.1 * easeOut(x) };
+}
+const MAGIC = { x: 1322, y: 10, w: 102, h: 32 }; // ✦ Magic Cut before the run (layout.mjs)
+const PTR = { from: [1380, 860], to: [MAGIC.x + MAGIC.w / 2, MAGIC.y + MAGIC.h / 2], until: 9.0 };
+function ptrAt(t, k) {
+  if (t < EV.ptrIn || t >= PTR.until) return null;
+  const x = ease((t - EV.ptrIn) / (EV.ptrRest - EV.ptrIn));
+  return { x: lerp(PTR.from[0], PTR.to[0], x), y: lerp(PTR.from[1], PTR.to[1], x), scale: 1.5 / k, down: t >= EV.magic && t < EV.magic + PRESS_MS };
+}
+function glowAt(t) {
+  if (t < EV.magic || t >= EV.magic + EV.glowMs) return null;
+  return { ...MAGIC, a: Math.sin(Math.PI * (t - EV.magic) / EV.glowMs) };
+}
+function supAt(t) {
+  const s = SUPERS.find((s) => t >= s.from && t < s.to);
+  if (!s) return null;
+  const i = easeOut(ramp(t, s.from, SUPER_IN));
+  const o = ramp(t, s.to - SUPER_OUT, SUPER_OUT);
+  return { text: s.text, a: i * (1 - o), dy: 8 * (1 - i) };
+}
+
+// ---- the run's result, landing: 8 blocks (cuts 0 and 1 touch: one block), the words they strike, the readout ----
+const { raw: RAWW } = JSON.parse(readFileSync(here('data/clean-words.json'), 'utf8'));
+const blocks = [];
+for (const c of [...seed.cuts].sort((a, b) => a.s - b.s)) {
+  const last = blocks.at(-1);
+  if (last && c.s <= last.e + 0.001) last.e = Math.max(last.e, c.e);
+  else blocks.push({ s: c.s, e: c.e });
+}
+const over = (w, b) => Math.max(0, Math.min(w.e, b.e) - Math.max(w.s, b.s));
+blocks.forEach((b) => { b.words = []; });
+seed.words.forEach((w, i) => {
+  if (RAWW[i].kept !== false) return;
+  const b = blocks.reduce((best, b) => (over(w, b) > over(w, best) ? b : best), blocks[0]);
+  b.words.push(i);
+});
+const KEEP_UNSTRUCK = seed.words.map((_, i) => i).filter((i) => RAWW[i].kept !== false); // app strikes 26, 27, 46; the file keeps them
+const landAt = (i) => EV.cutsFrom + (i * (EV.cutsTo - EV.cutsFrom)) / (blocks.length - 1);
+const RUNS = [[0, 11], [30, 35], [45, 45]]; // the struck runs, top to bottom: they vanish in beat 6
+
+async function result(t) {
+  const shown = blocks.map((b, i) => ramp(t, landAt(i), 0.2));
+  const gone = seed.seconds - blocks.reduce((n, b, i) => n + (t >= landAt(i) ? b.e - b.s : 0), 0);
+  const vanish = RUNS.map((_, j) => t - (EV.vanishFrom + j * EV.vanishStep));
+  await app.evaluate(({ blocks, shown, gone, keep, runs, vanish, fadeMs, closeMs, settled }) => {
+    const st = (window.__st ??= {});
+    if (!st.size) {
+      const k = getComputedStyle(document.getElementById('w-1-12'));
+      st.size = k.fontSize;
+      st.time = document.getElementById('time').textContent;
+      st.status = document.getElementById('status').textContent;
     }
-  }, { cuts: seed.cuts, words: seed.words, landed, shown, settled: t >= EV.countTo });
+    const els = [...document.querySelectorAll('#timeline [data-cut]')].sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x);
+    els.forEach((el, i) => { el.style.opacity = shown[i] ?? 1; });
+    const plain = (i, on) => {
+      const el = document.getElementById(`w-1-${i}`);
+      if (!el) return;
+      el.style.textDecorationLine = on ? 'none' : '';
+      el.style.color = on ? st.color : '';
+    };
+    keep.forEach((i) => plain(i, true));
+    blocks.forEach((b, i) => b.words.forEach((w) => plain(w, shown[i] <= 0)));
+    runs.forEach(([a, b], j) => {
+      const x = vanish[j];
+      for (let i = a; i <= b; i++) {
+        const el = document.getElementById(`w-1-${i}`);
+        if (x <= 0) { el.style.opacity = ''; el.style.fontSize = ''; el.style.display = ''; continue; }
+        el.style.opacity = String(Math.max(0, 1 - x / fadeMs));
+        const c = Math.min(1, Math.max(0, (x - fadeMs) / closeMs));
+        const e = 1 - Math.pow(1 - c, 3);
+        el.style.fontSize = `${parseFloat(st.size) * (1 - e)}px`;
+        el.style.display = c >= 1 ? 'none' : '';
+      }
+    });
+    const mm = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    document.getElementById('time').textContent = `${st.time.split(' / ')[0]} / ${mm(gone)}`;
+    document.getElementById('status').textContent = settled ? st.status : window.__running;
+  }, { blocks, shown, gone, keep: KEEP_UNSTRUCK, runs: RUNS, vanish, fadeMs: EV.fadeMs, closeMs: EV.closeMs, settled: t >= EV.cutsTo });
 }
 
 // ---- events, in order; each runs once when the clock passes it ----
 const events = [
-  [APP_FROM - 0.001, async () => { await click('[data-card="demo"]'); await settle(1200); await seek(PAUSED_AT); }],
-  [EV.magic, async () => { await click('#magic'); await settle(300); await app.evaluate(() => { window.__running = document.getElementById('status').textContent; }); }],
-  [EV.done, async () => { await app.evaluate(() => window.__magicDone()); await settle(400); }],
-  [EV.review, async () => { await click('#review'); await settle(400); }],
-  ...EV.checks.map((c) => [c, async () => { await click('[title^="Looks good"]'); await settle(300); }]),
-  [EV.exportBtn, async () => { await click('#export'); await settle(250); }],
-  [EV.exportGo, async () => { await click('#export-popup [data-primary]'); await settle(250); }],
-  [EV.exported, async () => {
-    await app.evaluate((s) => { window.__cleanSeconds = s; window.__exportDone(); }, seed.seconds - seed.cuts.reduce((n, c) => n + c.e - c.s, 0));
+  [EV.open, async () => {
+    await click('[data-card="demo"]');
+    await settle(1200);
+    await seek(FREEZE_SRC);
+    await app.evaluate(() => { window.__st = { color: getComputedStyle(document.getElementById('w-1-12')).color }; });
+  }],
+  [EV.magic, async () => {
+    await click('#magic');
     await settle(300);
+    await app.evaluate(() => { window.__running = document.getElementById('status').textContent; });
   }],
-  [CLEAN_AT, async () => { // the done popover closes as the film leaves the app
-    await app.evaluate(() => document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
-    await settle(200);
-  }],
+  [EV.done, async () => { await app.evaluate(() => window.__magicDone()); await settle(400); }],
 ];
 let next = 0;
-
-function playerTime(t) {
-  if (t >= CLEAN_AT) return cleanToSource(t - CLEAN_AT);
-  if (t < EV.review) return PAUSED_AT;
-  const i = EV.checks.filter((c) => t >= c).length;
-  return JOINS[i];
-}
 
 mkdirSync(here('work/frames'), { recursive: true });
 mkdirSync(here('work/stills'), { recursive: true });
 const first = Math.round(APP_FROM * FPS);
 const last = Math.round(APP_TO * FPS);
-let shot8 = null;
-let cascaded = false;
 for (let f = first; f < last; f++) {
   const t = f / FPS;
   const want = ats ? ats.some((a) => Math.round(a * FPS) === f) : true;
@@ -173,35 +204,11 @@ for (let f = first; f < last; f++) {
   while (next < events.length && events[next][0] <= t) await events[next++][1]();
   if (!want) continue;
 
-  await seek(playerTime(t));
-  if (t >= EV.done && !cascaded) {
-    await cascade(t);
-    cascaded = t >= EV.countTo;
-  }
-  if (t >= EV.progress[0] && t < EV.exported) {
-    const x = Math.min(1, (t - EV.progress[0]) / (EV.progress[1] - EV.progress[0]));
-    await app.evaluate((d) => window.__TAURI__.event.emit('export://progress', { done: d, total: 1000 }), Math.round(x * 1000));
-  }
-
-  const shot = shotAt(t);
-  let cam;
-  if (shot.cam) cam = shot.cam;
-  else {
-    shot8 ??= await rect('#player');
-    const to = { k: 1920 / shot8.w, cx: shot8.x, cy: shot8.y };
-    const x = ease((t - CLEAN_AT) / (APP_TO - CLEAN_AT));
-    const from = SHOTS[0].cam;
-    cam = { k: Math.exp(lerp(Math.log(from.k), Math.log(to.k), x)), cx: lerp(from.cx, to.cx, x), cy: lerp(from.cy, to.cy, x) };
-  }
-  const ptr = await pointer(t, cam.k);
-  let tip = null;
-  if (t >= 9.6 && t < 10.5) {
-    const w = await rect('#w-1-5');
-    const title = await app.evaluate(() => document.getElementById('w-1-5').title.split(' · ')[0]);
-    tip = { x: 1134, y: w.top - 25, text: title, scale: 1 };
-  }
-  const su = SUPERS.find((s) => t >= s.from && t < s.to);
-  await page.evaluate((s) => window.paint(s), { cam: camOf(cam), radius: 10, ptr, tip, foot: 0, cap: null, sup: su?.text ?? null, supTop: !!su?.top, supX: su?.x ?? null, supY: su?.y ?? null, end: false });
+  await seek(FREEZE_SRC);
+  if (t >= EV.done) await result(t);
+  const cam = camAt(t);
+  await page.evaluate((s) => window.paint(s), { cam, win: winAt(t), foot: footAt(t, cam), btn: btnAt(t), ptr: ptrAt(t, cam.k), glow: glowAt(t), sup: supAt(t) });
+  await page.evaluate(() => window.footReady());
   const path = ats ? here(`work/stills/at_${t.toFixed(2)}.png`) : here(`work/frames/app_${String(f - first).padStart(5, '0')}.png`);
   await page.screenshot({ path });
   if (!ats && (f - first) % 60 === 0) console.log('frame', f - first, 't', t.toFixed(2));
