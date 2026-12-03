@@ -114,9 +114,8 @@ lands. Beat 4: one quiet tick on the press. Silence in beats 3, 5, 6. Beats 7–
 15.00. About −16 LUFS. No music, no whooshes.
 
 ## Deliverables
-As v1, same file names so the live page needs no change: `web/magiccut-loop_1080p.mp4` (H.264, 60 fps, faststart,
-≤ 8 MB), `.webm`, `magiccut-loop_poster.jpg` (frame 0), plus `../magiccut-loop_1080p.mov`. Redeploy
-`magiccut-demo` (https://magiccut-demo.erdman.xyz/).
+Video files in `final/` (not published online): `magiccut-loop_1080p.mp4` (H.264, 60 fps, faststart, ≤ 8 MB),
+`magiccut-loop_1080p.mov` (same film), `.webm`, `magiccut-loop_poster.jpg` (frame 0).
 
 ## How we'll judge it
 - Muted, on a phone, three loops, by someone who's never seen it: they say "he messed up, they paused it, one

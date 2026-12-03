@@ -1,6 +1,6 @@
 # Loop video, review of render v1 (Steve)
 
-Watched as stills from `web/magiccut-loop_1080p.mp4` (29.47 s), pulled with `render/grab.mjs`.
+Watched as stills from the v1 `magiccut-loop_1080p.mp4` (now replaced by v2 in `final/`) (29.47 s), pulled with `render/grab.mjs`.
 
 ## What works (keep it)
 - The real app with the real recording. The coral strikes run down the transcript while the hatch lands on the timeline: the moment reads.

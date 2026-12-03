@@ -1,6 +1,7 @@
 # Loop video, v2
 
-Feature: f-presentation-loop-video-3. v1 (`update v1.md`) is live at https://magiccut-demo.erdman.xyz/.
+Feature: f-presentation-loop-video-3. v1 is in `update v1.md`. The deliverable is the video files in `marketing/loop-video/final/`
+(nothing is published online).
 Lead: Steve (story, bar, final review). Build and render: Shutter.
 Storyboard: `marketing/loop-video/storyboard.md` (v2; v1 is in git history). Decisions: `wiki.md`.
 
@@ -19,8 +20,8 @@ every step of that easy to follow for a viewer scrolling on a phone with the sou
 
 **25.2 s in total** (limit 30 s), loops with no seam.
 
-Done = every phase's check passes, the live URL plays v2 muted on desktop Safari, Chrome and an iPhone, and Steve has
-watched three loops and signs it.
+Done = every phase's check passes, the final files are in `marketing/loop-video/final/`, and Steve has watched three
+loops and signs it.
 
 ## What changes from v1
 | v1 | v2 | Why |
@@ -61,11 +62,9 @@ watched three loops and signs it.
    ≤ 8 MB; a first-time viewer (an agent who hasn't read the board), muted, can say "he stumbled, they pressed one
    button, it cut the mistakes, and the clean video played" and names no shot as too fast.
 
-5. **Ship** (Shutter, Steve reviews). Re-commit `web/` files with the same names, redeploy `magiccut-demo`, re-run
-   `web-deploy/check.mjs`; also refresh `magiccut-loop_1080p.mov` (`mov.mjs`) and the hero mockup screenshots
-   (`heroshot.mjs`), since both show this film.
-   *Check:* the live URL plays v2 within 2 s, muted inline on iPhone; Steve watches three loops on a laptop and a
-   phone and signs it.
+5. **Ship** (Shutter, Steve reviews). Put the MP4, WebM, poster and `magiccut-loop_1080p.mov` (`mov.mjs`) in
+   `marketing/loop-video/final/`; refresh the hero mockup screenshots (`heroshot.mjs`), since they show this film.
+   *Check:* Steve watches three loops on a laptop and a phone and signs it.
 
 ## Status
 - [x] Phase 1: roadmap (this file) and storyboard v2.
@@ -80,11 +79,10 @@ watched three loops and signs it.
   peak −1.4 dBFS. Frame 0 and the last frame match at the seam (no caption, mouth closed, same crop). Pacing table
   below. **Not done:** the outside first-time viewer. Columbo agreed to look without reading the board but can't open
   files outside the main checkout, so that check goes to Steve's three-loop review.
-- [x] Phase 5: ship. `web/` files replaced (same names), `magiccut-demo` redeployed; `web-deploy/check.mjs`: all 200,
-  MP4 6,933,834 bytes live on https://magiccut-demo.erdman.xyz/. `render/pageshot.mjs`: plays muted at once in
-  Chromium and WebKit at desktop, phone and ultrawide sizes, sound toggle works, no errors. `../magiccut-loop_1080p.mov`
-  refreshed (`mov.mjs`: decodes identical to the MP4); hero mockup shots refreshed (`heroshot.mjs`). Waiting on Steve's
-  sign-off after three loops on a laptop and a phone.
+- [x] Phase 5: ship. Final files in `marketing/loop-video/final/` (MP4 6,933,834 bytes; `.mov` decodes identical to
+  the MP4, `mov.mjs`); hero mockup shots refreshed (`heroshot.mjs`). A web page of it was briefly published and was
+  **taken down 2026-12-03** at the user's wish: the Cloudflare Pages project, custom domain and DNS record are
+  deleted, the page and deploy scripts removed. Nothing goes on the user's own domains.
 
 ## Pacing, measured (Phase 4)
 Measured in the shipped MP4 by `render/measure.mjs`. It compares each frame with the one 67 ms earlier and takes the
@@ -108,4 +106,4 @@ hold 0.75 → 0.83 s); the last cut block lands at 10.95 s, not 11.00. The camer
 They sit inside 3.0 s beats, so the 0.8 s move rule is read as applying to the beat-long moves (beats 3 and 7).
 
 ## Next
-Steve: watch three loops on a laptop and a phone at https://magiccut-demo.erdman.xyz/ and sign it.
+Steve: watch three loops of `marketing/loop-video/final/magiccut-loop_1080p.mp4` and sign it.

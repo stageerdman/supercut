@@ -1,5 +1,5 @@
 // Saves the finished loop video as a QuickTime .mov for editors and Keynote:
-// ../web/magiccut-loop_1080p.mp4 -> ../magiccut-loop_1080p.mov, streams copied as they are (H.264 High 1080p60 + AAC),
+// ../final/magiccut-loop_1080p.mp4 -> ../final/magiccut-loop_1080p.mov, streams copied as they are (H.264 High 1080p60 + AAC),
 // so the .mov is frame-for-frame and sample-for-sample the shipped film: same length, same seamless loop.
 // Then it proves that: the decoded video and audio of both files must hash the same.
 // Usage: node mov.mjs [in.mp4] [out.mov]
@@ -8,7 +8,7 @@ import { statSync } from 'node:fs';
 import ffmpeg from 'ffmpeg-static';
 
 const here = (p) => new URL(p, import.meta.url).pathname;
-const [src = here('../web/magiccut-loop_1080p.mp4'), dst = here('../magiccut-loop_1080p.mov')] = process.argv.slice(2);
+const [src = here('../final/magiccut-loop_1080p.mp4'), dst = here('../final/magiccut-loop_1080p.mov')] = process.argv.slice(2);
 
 function ff(args) {
   const r = spawnSync(ffmpeg, ['-hide_banner', '-nostdin', ...args], { encoding: 'utf8', maxBuffer: 1 << 26 });

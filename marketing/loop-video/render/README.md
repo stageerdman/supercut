@@ -16,11 +16,12 @@ node frames.mjs             # beats 2-7 (3.70-15.80 s) -> work/frames/ (726 fram
 node frames.mjs --overlays  # captions + end super layers -> work/overlays/
 node encode.mjs             # -> work/out/ (master .mkv, 1080p .mp4 and .webm, poster .jpg)
 node check.mjs              # duration, frames and size read from the mp4 + contact sheets in work/check/
-node mov.mjs                # ../web/…mp4 -> ../magiccut-loop_1080p.mov (streams copied; checks both decode the same)
+                            # copy work/out/ mp4, webm, poster into ../final/ (the deliverable folder)
+node mov.mjs                # ../final/…mp4 -> ../final/…mov (streams copied; checks both decode the same)
 ```
 
-`../magiccut-loop_1080p.mov` is the shipped v2 film in a QuickTime container: H.264 High 1080p60 + AAC, 25.13 s,
-1508 frames, 6.93 MB, decoding identical to the web MP4. Not ProRes: it would be about 1.3 GB without adding detail.
+`../final/` holds the final film (see its README). The `.mov` is the v2 film in a QuickTime container: H.264 High
+1080p60 + AAC, 25.13 s, 1508 frames, 6.93 MB, decoding identical to the MP4. Not ProRes: it would be about 1.3 GB without adding detail.
 
 Last render (v2): 25.13 s, 1508 frames at 60 fps, 1920x1080; MP4 6.93 MB (H.264 High, faststart), WebM 4.43 MB (VP9);
 sound -16.3 LUFS, true peak -1.4 dBFS. `node measure.mjs [file]` prints where the app beats move and hold (the pacing

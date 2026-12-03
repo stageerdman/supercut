@@ -79,14 +79,10 @@ clean time. Everything else in the film leads to that moment or proves it.
   `render/frames.mjs` on one clock (`render/film.mjs`).
 - [x] Phase 4: render. `render/encode.mjs` → `render/work/out/` (1080p60 MP4 + WebM, poster, lossless-ish master).
   Run steps and every departure from the storyboard: `render/README.md`.
-- [x] Phase 5: URL. **https://magiccut-demo.erdman.xyz/** (also https://magiccut-demo.pages.dev/), Cloudflare Pages
-  project `magiccut-demo`, serving `marketing/loop-video/web` (`index.html`: video only, autoplay muted loop
-  playsinline, poster, sound toggle bottom-right). Checked in Chromium and WebKit at desktop, phone and ultrawide
-  sizes: plays muted at once, no page errors, the sound toggle works (`render/pageshot.mjs`). Domain and live-check
-  scripts: `marketing/loop-video/web-deploy/`. (`magiccut.erdman.xyz` was already taken by another route, so we left it alone.)
-- [ ] v2 polish: Steve's review of v1 (`marketing/loop-video/review-v1.md`) has 3 fixes (shot 5 super and pointer,
-  shot 7 popover seam and "…" placeholders, shot 4 super on the face). Shutter re-renders, commits the web files and
-  redeploys `magiccut-demo` with the same file names.
+- [x] Phase 5: was briefly published as a web page; **taken down 2026-12-03** at the user's wish (nothing goes on the
+  user's own domains). The Cloudflare Pages project, its custom domain and DNS record are deleted, and the page and
+  deploy scripts removed. The deliverable is the video files in `marketing/loop-video/final/`.
+- [x] v2 polish: done in `update v2.md`.
 
 ## Next
 Superseded by `update v2.md` (2026-12-03): new story beats, pacing and final footage. The v1 polish fixes for shots
