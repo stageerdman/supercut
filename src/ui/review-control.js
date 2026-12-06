@@ -62,6 +62,7 @@ export function createReviewControl(o) {
   /** Repaint the bar and the toolbar. `frame`: a new stop, so the timeline frames it (else it's left alone). */
   function paint(frame = false) {
     const v = s.view();
+    o.timeline.reviewing = s.on; // review on: playback never pages the timeline
     o.bar.paint(v);
     if (s.on && (frame || s.at !== shownAt)) follow(frame);
     if (frame && v?.stretch) o.timeline.frame?.(v.stretch);
@@ -155,10 +156,13 @@ export function createReviewControl(o) {
       o.paint();
     },
 
-    /** After an edit or undo outside review's own keys: repaint the count. Never leaves, never moves the view. */
+    /** After an edit or undo outside review's own keys: repaint the count. Never leaves; moves the view
+     *  only when the block's stretch is no longer fully in view (it grew, or the edit shifted it). */
     changed() {
+      o.timeline.reviewing = s.on;
       if (!s.on) return o.paint();
       o.bar.paint(s.view());
+      replayed();
       o.paint();
     },
 

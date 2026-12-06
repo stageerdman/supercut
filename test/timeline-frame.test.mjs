@@ -55,3 +55,18 @@ test('frame: a stretch across two parts counts the gap; a stretch past the deepe
   assert.equal(timeline.zoom, 1, 'clamped');
   assert.ok(Math.abs(screen(0, 100.25) - 400) < 0.5, 'still centred');
 });
+
+test('reviewing: playback past 90 % and past the view\'s end never pages; not reviewing, it pages as before', async () => {
+  const { timeline, root, screen } = await rig(TALK);
+  timeline.frame({ i0: 0, t0: 600, i1: 0, t1: 606, seconds: 6, gaps: 0 });
+  const left = root.scrollLeft;
+  timeline.reviewing = true;
+  timeline.paintPlayhead(true, { i: 0, t: 606 }); // the clip's end: right on 90 %
+  timeline.paintPlayhead(true, { i: 0, t: 606.4 }); // past 90 %
+  timeline.paintPlayhead(true, { i: 0, t: 607 }); // past 100 %
+  assert.equal(root.scrollLeft, left, 'the view holds still in review');
+  timeline.reviewing = false;
+  timeline.paintPlayhead(true, { i: 0, t: 606.4 });
+  assert.notEqual(root.scrollLeft, left, 'out of review it pages');
+  assert.ok(Math.abs(screen(0, 606.4) - 80) < 0.5, 'the playhead lands at 10 %');
+});

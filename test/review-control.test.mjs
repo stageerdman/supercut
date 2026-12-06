@@ -132,14 +132,38 @@ test('Play replays and frames only when the stop was scrolled out of view; never
   assert.equal(r.session.at, 0);
 });
 
-test('an edit mid-review repaints the count but never frames or leaves', () => {
+test('an edit mid-review repaints the count and never leaves; it frames only when the block left the view', () => {
   const r = rig();
   r.control.start();
   const framed = r.log.framed.length;
   r.rerun();
   r.control.changed();
   assert.equal(r.control.on, true);
-  assert.equal(r.log.framed.length, framed);
+  assert.equal(r.log.framed.length, framed, 'block still in view: the view stays');
+  r.timeline.visible = false;
+  r.control.changed();
+  assert.equal(r.log.framed.length, framed + 1, 'block out of view: framed once');
+});
+
+test('start sets the timeline reviewing (no paging); Stop review clears it', () => {
+  const r = rig();
+  assert.notEqual(r.timeline.reviewing, true);
+  r.control.start();
+  assert.equal(r.timeline.reviewing, true);
+  r.control.leave();
+  assert.equal(r.timeline.reviewing, false);
+});
+
+test('a hand zoom then playback frames nothing; ▶ with the block out of view frames once', () => {
+  const r = rig();
+  r.control.start();
+  const framed = r.log.framed.length;
+  r.control.paint(); // the clip plays and ends: the bar repaints
+  r.key(' ');
+  assert.equal(r.log.framed.length, framed, 'zoomed by hand, still in view: left alone');
+  r.timeline.visible = false;
+  r.control.play();
+  assert.equal(r.log.framed.length, framed + 1);
 });
 
 test('Y moves on; ⌘Z takes it back to that stop; ⌘Z again is the usual undo; N does nothing', () => {

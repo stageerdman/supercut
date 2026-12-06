@@ -327,9 +327,10 @@ export function createTimeline(root, o) {
     const x = xAt(boxes, i, Math.min(t, b.len));
     head.style.transform = `translateX(${x.toFixed(2)}px)`;
     const v = x - root.scrollLeft, w = root.clientWidth;
-    // (+1: a framed review clip ends right at 90 %, and must not page there)
-    if (playing && !framing && (v > 0.9 * w + 1 || v < 0)) root.scrollLeft = x - 0.1 * w;
+    // In review the view holds still: the block is framed, and paging would make it look like a new start.
+    if (playing && !framing && !reviewing && (v > 0.9 * w || v < 0)) root.scrollLeft = x - 0.1 * w;
   }
+  let reviewing = false;
 
   /** Bring a moment into view (centred) if it's off screen: a seek from the transcript, an undo. */
   function reveal(i, t) {
@@ -707,6 +708,9 @@ export function createTimeline(root, o) {
     paintCuts,
     paintNotes,
     paintPlayhead,
+    /** Review on: playback never pages the view (it stays on the framed block). */
+    get reviewing() { return reviewing; },
+    set reviewing(on) { reviewing = !!on; },
     /** The current note (ring), or null. */
     setNote(id) { if (id !== currentNote) { currentNote = id; paintNotes(); } },
     get currentNote() { return currentNote; },
