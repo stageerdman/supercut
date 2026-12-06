@@ -1,154 +1,149 @@
-# Unrecognised words: see them, let Magic see them, cut or keep them
+# Unrecognised words: one mark for "you said something here we didn't catch"
 
-Author: Jony · 2026-12-06 · Status: ready to build. Plan: `updates/2026-12-06 DETECT UNRECOGNISED WORDS - OPEN/update v2.md`.
-Evidence: Elon's report, `updates/2026-12-06 DETECT UNRECOGNISED WORDS - OPEN/wiki.md`.
-Builds on `design/missed-words.md`, which defines unheard speech, the `…` pill, the dotted strip block, ⌫ and
-writing. This file **changes** that spec in four places (listed at the end) and adds what Magic sees.
-Checked against `design/user-model.md`: goal 2 (trust every cut: speech must never look like silence, and Magic must
-not walk past a missed phrase), goal 1 (done tonight: no new chores, no counter to clear), A20/A21 (most unheard bits
-are junk and get cut).
+Author: Jony · 2026-12-06 · Status: v3 mark spec, for Eraser to cut. Plan:
+`updates/2026-12-06 DETECT UNRECOGNISED WORDS - OPEN/update v3.md`.
+Input: only Columbo's handoff in `design/unrecognised-words-research.md`. Checked against `design/user-model.md`:
+goal 2 (trust every cut: speech must never look like silence, junk must never look like speech), goal 1 (done
+tonight: no chores, no counter), A20/A21 (most missed bits are junk and get cut).
+
+This file **replaces** the v2 "Look" and "What you do" sections (the `…`, the dotted pill, the guess, the dotted
+strip blocks). The detector, the second listen and what Magic sees stay as built in 0.1.19 (end of this file).
 
 ## User goal
-"If the app didn't catch something I said, don't hide it, and don't nag me. Show me where it is, tell me what it
-probably was, and let me cut it or keep it in one key. And Magic shouldn't pretend it isn't there."
+Two activities, nothing else:
+1. **Notice** that something said here wasn't caught.
+2. **Deal with it:** play it, then cut it or type the words.
 
-Two jobs, ranked: **cut** it (frequent, usually an "um" or half a word) ≫ **notice the one that matters** (rare,
-a real phrase in a line you keep). Writing what was said stays possible and stays rare.
-
-## What the research changes
-- Unheard spots come in two kinds. Short ones (0.3–0.8 s) are **often not real**: 13–86 % of them. Long ones, or
-  ones a second listen gets words from, are **mostly real**: 41–93 %. They must not look the same.
-- Conversations give 6–7 short spots a minute. Drawn as bordered pills, the transcript would read as a row of
-  boxes. So short spots must be **quieter than the text** around them.
-- A second listen with 2 s of context gives a plausible guess for a real phrase. That guess is what lets you decide
-  **by reading**, without listening, the same way people judge cuts by the struck text (user model, cut review).
+"Show me where it missed something, in words I already understand. Let me hear it in one click. Then I cut it like
+any word, or type what I said."
 
 ## What I removed, and why
 | Removed | Why |
 |---|---|
-| A counter, badge or "N unheard" summary | Nothing to clear. Junk gets cut by Magic or ignored. The rare spot that matters reaches you as a Magic note, in the ⌥→ loop you already use. |
-| A "next unheard" key or filter | Same reason. Notes are the to-do list. One loop, not two. |
-| The on-demand `recognize` command ("Listening…" on double-click) | The second listen now happens once, during transcription, for every spot that's long enough. The guess is there before you look, so no waiting state, no "heard nothing" state and no extra command. |
-| A visible length ("1.4 s") on the pill | It's a number to read, not a decision. Length goes in the tooltip and the accessible name. Long spots are already shown as strong. |
-| A separate "accept the guess" button | Return already opens the field, and now it opens holding the guess. Return again writes it in. |
-| A low-confidence underline on wrong-sounding words (Elon's D) | It catches 1 in 5 and wrongly flags 1 in 20 good words. A hint that's wrong that often teaches people to ignore hints. |
-| Showing Magic every short spot | Each one costs tokens, and most are breaths or word edges running long. Magic sees only strong spots. |
+| The bare `…` | Everyone reads it as "pause" or "trailed off" (research #1, L9 F9). Punctuation also invites ⌫ as "remove a stray character" (watch-out #13). |
+| The dotted pill | Dotted outline = decoration a newcomer must learn; on the strip it reads as a gap or missing media (#6). |
+| The guess, everywhere it's shown (pill, strip label, field prefill, hover, spoken name) | Right 1–2 times in 22–41; reads as a broken word or a bug (#3); costs trust in the whole transcript (#8); Return-Return writes junk in (#12). Playing answers faster and truer. The guess stays in the data for Magic only. |
+| Two looks (faint `…` and strong pill) | Two looks = two meanings to learn. One mark, one meaning. |
+| **Faint spots on screen** (0.3–0.8 s, no words heard on the second listen) | 13–86 % of them aren't speech at all, and there are 6–7 a minute. A mark that says "something was said here" must be true. They stay in the video, untouched, as before 0.1.19. Assumption A1 below. |
+| The length ("1.4 s") in the hover and on the strip | A number to read, not a decision. The mark's width on the strip already shows length. |
+| "Return writes it in, Backspace cuts it" key lists in the hover | Long hovers get skipped (#7). The hover says what it is and the three things you can do, in words. |
+| "Possibly unheard" vs "Unheard" | Gone with the faint look. |
 
-## Two strengths
-Pure, derived, never stored (`src/ui/unheard.js`). A spot is a piece of a speech run with no word on it, ≥ 0.3 s
-(today's `unheard()`).
+Nothing added: no icon, no colour, no counter, no new gesture, no new component.
 
-| Strength | When | Means |
-|---|---|---|
-| **Faint** | 0.3 s ≤ length < 0.8 s, and no guess | "maybe something here" |
-| **Strong** | length ≥ 0.8 s, **or** the second listen heard new words in it | "something was said here" |
+## The mark
+One shape: **a capsule with a thin solid outline and the word `missed` inside.** A named marker, like `[inaudible]`
+in transcripts people already know (research, "How other tools do it"). It looks like a tag, not a letter, and
+never like silence (silence is the **filled** grey block; the mark is never filled).
 
-`guess` = the second listen's words for the spot (see "The second listen"), or none. A strong spot may have a guess;
-a faint one never does (a guess makes it strong).
+Shown only for **strong** spots: `spots(...)` → `strong === true` (length ≥ `STRONG_UNHEARD` 0.8 s, or the second
+listen heard words in it). Logic unchanged; only the drawing changes.
 
-## Look
+### Shared look (both places)
+| Property | Value |
+|---|---|
+| Label | `missed` (lowercase, one word, never translated into a guess, never a length) |
+| Label type | `caption`: 11 px, medium, upright, not italic |
+| Label colour | `textSecondary` #9EA1A8 (≈ 7:1 on `surface`) |
+| Outline | 1 px **solid** `textSecondary` at 40 % |
+| Fill | none (transparent) |
+| Hover | fill `raised` #212328, outline `textSecondary` at 70 % |
+| Selected | fill `accent` at 20 %, outline `accent` (as words and pauses today) |
+| Lit (playhead inside it) | label and outline `accent` |
+| Cut | label struck: `line-through decoration-2`, `textSecondary` for your cut, `accent` for a Magic cut (as words) |
+| Increase Contrast | outline 1.5 px `textSecondary` at 100 % |
+| Cursor | pointer |
 
 ### Transcript panel
-| | Faint | Strong, no guess | Strong, with guess |
-|---|---|---|---|
-| Shows | `…` | `…` in a dotted pill | `ale to` in a dotted pill, italic |
-| Colour | `textSecondary` 60 % | `textSecondary` | `textSecondary` |
-| Border | none | 1 pt dotted `textSecondary` 60 %, radius 9 | same |
-| Size | the body font; no padding, reads like an ellipsis in the sentence | `caption` 11 pt, padding 0 6, height 18 (today's pill) | same; text up to 24 characters, then `…` |
-
-- **Faint is punctuation.** It sits in the line like an ellipsis, so 6 a minute doesn't make the text look broken.
-  It's still a real target: hover gives the `raised` fill behind it at pill size, it selects, cuts, lights.
-- **Strong is the pill** from `design/missed-words.md`, unchanged, now only for spots worth noticing.
-- **The guess is shown as a guess:** italic, secondary colour, inside the dotted outline. It never looks like a
-  transcript word (those are upright, `text`, no border). It isn't in the transcript, Magic's lines or exports until
-  you write it in.
-- Hover title: "Unheard speech · 1.4 s · Probably “ale to” · Return writes it in, Backspace cuts it". Without a
-  guess: "Unheard speech · 0.6 s · Type what was said, or Backspace to cut it".
-- Selected, lit, cut: exactly as words and as today's pill (accent 20 % fill; accent glyph or guess while the playhead
-  is inside; struck in the owner's colour when cut).
+- In the line, in time order among the words, exactly where `…` / the pill sit today.
+- Height 18 px, padding 0 6 px, radius 9 px, `inline-flex items-center align-middle` (today's pill geometry; only the
+  border style, the text and the italic change).
+- One space of gap either side, like a word.
+- Tailwind for Rauno, replacing `markClass`'s strong branch:
+  `inline-flex h-[18px] items-center rounded-[9px] border border-solid px-1.5 text-[11px] font-medium align-middle
+  cursor-pointer contrast-more:border-[1.5px] contrast-more:border-text-secondary`
+  + `border-text-secondary/40 text-text-secondary hover:bg-raised hover:border-text-secondary/70` (rest)
+  + `bg-accent/20 border-accent` (selected) · `text-accent border-accent` (lit) · the cut classes as today.
+- `markText(spot)` always returns `missed`.
 
 ### Timeline strip
-| | Faint | Strong |
-|---|---|---|
-| Block | dotted outline `text` 30 %, no glyph | dotted outline `text` 55 % (today's block), `…` centred when ≥ 20 pt wide |
-| Guess | — | at the zoom levels that show words (`design/timeline-words-by-zoom.md`), the guess is the block's label in italic `text` 70 %, laid out like a word label; else `…` |
-| Min width | none: drawn only when its own width is ≥ 3 pt | 2 pt: never invisible when zoomed out |
-
-- Both are obstacles for word labels and selectable by click and Tab, in time order with pauses and cuts (as
-  specified). Faint blocks narrower than 3 pt aren't drawn and aren't in the Tab order: zoomed out, they'd be a
-  grey dust over the whole strip. The panel still has them.
-- Silence stays a **filled** grey block. Nothing unheard is ever filled.
+- A block in the part's strip lane spanning the spot's time (as today's dotted block: `absolute inset-y-0.5 z-[2]`,
+  radius 3 px, the strip's block radius).
+- Same outline, fill and colours as above; `missed` centred in `caption` when the block is ≥ 44 px wide
+  (label width + 6 px each side); narrower: outline only, no glyph, no `…`.
+- Min width 2 px: never invisible when zoomed out.
+- Still an obstacle for word labels, still in Tab order with pauses, in time order. No label from the guess at any
+  zoom.
 
 ## What you do with it
-No new gestures. Everything below already exists for words or pills.
+No new gestures except one: a click plays.
 
-| You | Faint | Strong |
-|---|---|---|
-| Click / ← → / Tab | selects it | selects it |
-| ⌫ | cuts it with the word rule ("Cut 0.6 s unheard") | same ("Cut 1.4 s unheard") |
-| Return or double-click | opens the empty field | opens the field **holding the guess, all selected**; Return writes it in ("Added “ale to”"), typing replaces it, Esc closes |
-| Type a letter | opens the field holding that letter | same (the guess is dropped: you already know) |
-| Right-click | Write What's Said… ↩ · Cut ⌫ | same |
-| Nothing | stays, costs nothing | stays; Magic may have left a note on it |
+| You | It does |
+|---|---|
+| **Click** (transcript or strip) | Selects it, moves the playhead to **1 s before** its start, and **plays**. Already playing: jumps there and keeps playing. You hear it in context. |
+| Tab / ← → | Selects it, playhead to its start; **does not** play (moving through would be noisy). |
+| **Space** on a selected or focused mark | Plays / pauses, as everywhere. (Today Space is swallowed on `[role=button]`: marks must be excepted.) |
+| **⌫** | Cuts it with the word rule; status "Cut missed speech". Undo ⌘Z. Cut again ⌫ restores, as words. |
+| Return, double-click, or typing a letter | Opens the write field in its place, **empty** (or holding that letter). Return writes the words in (`writeWords`, as today); Esc closes. The mark vanishes, the words take its time; ⌘Z brings the mark back. |
+| Right-click | `Play` · `Write What's Said… ↩` · `Cut ⌫` |
+| Nothing | It stays in the video; costs nothing. |
 
-Writing uses `writeWords` exactly as today; the written words fill the spot's time, the spot vanishes, ⌘Z brings it
-back with its guess.
+## Hover text (`title`)
+Shown after the system delay, one line, the same in both places:
 
-## What Magic sees, and how that reaches you
-1. Every **strong** spot inside a line is a tag after that line, like pauses:
-   `[unheard 1.4 s after word 3]`, or with a guess `[unheard 1.4 s after word 3: "ale to"]`. A spot after the line's
-   last word: `[unheard 1.4 s at the end]`.
-2. One rule line: if a line you keep has unheard speech, list it under `check`, with a why that says what to do
-   ("Missed words here, maybe “ale to”. Listen?"). The existing cap (one per 3 minutes, never more than 5) holds.
-3. Magic's checks become **notes** (today's path). So the strong spot that matters arrives in the done line
-   ("· 1 note to check · ⌥→") and the ⌥→ loop. That's how you find it. Nothing new to learn.
-4. Magic never cuts a spot on its own. A spot goes when Magic drops its whole line (the line's cut covers it), or
-   when you press ⌫.
-5. Faint spots stay invisible to Magic, on purpose (cost, and they're mostly not speech).
+- Rest: **`Missed speech — we didn't catch what was said here. Click to play it, ⌫ to cut it, or type what was said.`**
+- Cut: **`Cut · Missed speech — ⌫ brings it back`**; a Magic cut: **`Magic Cut: {reason} · Missed speech — ⌫ brings it back`**.
 
-## The second listen (when the transcript is made)
-After the words are in, for each spot ≥ **0.5 s**: hear the spot with **2 s of audio either side**; keep words that
-**start inside** the spot; drop any word that's already in the transcript within 1 s of the spot (the context
-re-hear often repeats neighbours). What's left is the guess. ≈ 0.15 s per spot, about 1 % of transcription time.
-It's part of transcribing: same progress bar, no separate state. A spot it can't hear gets no guess; it never fails
-the transcript.
-
-A transcript made before this update has no guesses: its spots are strong by length only. Regenerate adds them.
+## Spoken name (`aria-label`), `role="button"`
+- **`Missed speech at 4:12. We didn't catch what was said. Press Space to play, Backspace to cut, or type what was said.`**
+- Cut: append **`Cut. Backspace restores.`**
+- Same text in the transcript and on the strip (one function, e.g. `markLabel(spot, cut)` in `unheard.js`, used by
+  both; `markTitle` likewise).
 
 ## States
-| State | Panel | Strip | Magic |
-|---|---|---|---|
-| No speech runs (old transcript, VAD failed) | no marks | no blocks | no tags |
-| Clean speech (a monologue) | almost nothing; that's right | same | no tags |
-| Faint only | `…` marks in the text | faint blocks where wide enough | nothing |
-| Strong without guess | `…` pill | strong block | tag without text |
-| Strong with guess | italic guess in the pill | italic label at word zoom | tag with text |
-| Field open on a strong spot | guess selected in the field | selection stays | — |
-| Written in | marks gone, the words in `text` | block gone, labels laid out | next run sees words |
-| Cut | struck, owner's colour | under the cut block | its line's words are cut |
-| Magic note on it | the note marker as today | note pin as today | — |
+| State | Transcript | Strip |
+|---|---|---|
+| No speech runs (old transcript, VAD failed) / clean speech | no marks | no blocks |
+| Only short spots (faint) | no marks | no blocks |
+| Missed spot | `missed` capsule | outlined block, `missed` when ≥ 44 px |
+| Hover | `raised` fill, outline 70 % | same |
+| Selected | accent 20 % fill, accent outline | same |
+| Playing through it | label + outline accent | same |
+| Field open | the field in its place, empty | selection stays |
+| Written in | mark gone; the words in `text` | block gone; labels laid out |
+| Cut | struck, owner's colour | under the cut block |
+| Magic note on it | note marker as today | note pin as today |
 
 ## Accessibility
-- Names: faint "Possibly unheard speech, 0.6 seconds, at 4:12." Strong "Unheard speech, 1.4 seconds, at 4:12,
-  probably “ale to”. Return writes it in, Backspace cuts it." Cut: "…, cut. Backspace restores."
-- Faint marks keep a 24 × 18 pt hit area even though the glyph is small.
-- Contrast: the faint `…` must reach 4.5:1 on `surface` (raise the 60 % if the tokens don't get there; check in
-  Phase 3); strong text uses full `textSecondary` (≈ 7:1). The dotted border is
-  decoration; the glyph, the guess and the name carry the meaning. Increase Contrast: faint at full `textSecondary`,
-  borders solid 1.5 pt.
-- The guess is italic **and** bordered **and** named "probably": never italic alone.
+- Contrast: label `textSecondary` on `surface` ≈ 7:1; on `raised` (hover) ≈ 6:1; the meaning is in the word, not in
+  the outline or the colour.
+- Hit area: the transcript capsule is ≥ 44 × 18 px by its label; strip blocks narrower than 24 px get a 24 px
+  invisible hit area centred on them (as pauses).
+- Keyboard: Tab, ← →, Space, ⌫, Return, Esc as above; focus ring `focus-visible:ring-2 ring-accent` as today.
+- Reduce Motion: nothing animates.
 
-## Changes to `design/missed-words.md`
-1. The `…` pill is now the **strong** look; short spots get the faint mark.
-2. "Hearing it again" on double-click is **replaced** by the guess made during transcription. No `recognize` command.
-3. "Letting Magic read unheard speech" (removed there) is **added back** for strong spots, as tags + check.
-4. Strip blocks: faint ones aren't forced to 2 pt.
+## Assumptions (check in the Phase 3 window check)
+| # | Guess | How we'll know |
+|---|---|---|
+| A1 | Hiding short (faint) spots loses nothing that matters: they're mostly breaths and word edges, they stay in the video, and a real one in a kept line still plays. | Count real speech in faint spots on the test files; ask one real user if they missed a phrase. |
+| A2 | `missed` reads faster than `unheard` or `inaudible` for Czech users reading English UI (research R2). | Ask one real user what the mark means, with no explanation. |
+| A3 | At ~1 strong spot a minute the capsules feel calm, not like a row of boxes (R4). | Look at a 20-minute conversation in the window. |
+| A4 | Click-to-play doesn't annoy people who click only to select before ⌫. | Watch one session; if it does, click selects and Space plays. |
 
-## Components
-- `src/ui/unheard.js`: `spots(speech, words, heard)` → `[{ s, e, strong, guess? }]` (pure; `unheard()` stays).
-  `STRONG_UNHEARD = 0.8`.
-- `src/ui/transcript.js`: faint mark, strong pill, guess, field prefill.
-- `src/ui/strip-view.js` / `timeline.js`: faint and strong blocks, guess label.
-- `src/ui/fix-field.js`: open holding a text, all selected.
-- `src/ui/magic.js`: send `heard` with each part.
-- Rust: see the backend contract in the plan.
+## Unchanged (backend, out of this redesign)
+- `src/ui/unheard.js`: `unheard()`, `spots(speech, words, heard)` → `[{ s, e, strong, guess? }]`,
+  `STRONG_UNHEARD = 0.8`, `MIN_UNHEARD = 0.3`. `guess` stays in the data; the UI never reads it.
+- The second listen during transcription (spots ≥ 0.5 s, 2 s context, drop repeats of neighbours). It now only
+  decides strength and feeds Magic.
+- What Magic sees: strong spots as tags after their line, the `check` rule, notes via ⌥→. Whether Magic's notes
+  should quote the guess is open question R1, for the orchestrator.
+
+## Components (for Rauno)
+- `src/ui/unheard.js`: add shared `markTitle(spot, cut)` and `markLabel(spot, cut)` (texts above).
+- `src/ui/transcript.js`: render only strong spots; new `markClass`; `markText` → `missed`; click plays from 1 s
+  before; field opens empty (drop the guess prefill).
+- `src/ui/strip-view.js`: `unheardView` new look; `unheardText` → `missed` or nothing; drop faint widths
+  (`FAINT_MIN`), `GUESS_PAD`, `DOTS_W`; use the shared title and label.
+- `src/ui/timeline.js`: show only strong spots; click plays from 1 s before.
+- `src/ui/context-menu.js`: add `Play` first for marks.
+- `src/main.js`: Space plays/pauses on a focused mark.
