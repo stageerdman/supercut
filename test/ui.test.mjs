@@ -160,7 +160,7 @@ test('Magic runs, sends only text, hands on the cuts, says privacy once', async 
   const { m, log } = rig({ runner: r });
   m.update();
   await m.press();
-  assert.deepEqual(r.sent, [{ id: 1, name: 'a.mov', seconds: 2, words: [{ w: 'hi', s: 0, e: 0.4 }], speech: [] }]);
+  assert.deepEqual(r.sent, [{ id: 1, name: 'a.mov', seconds: 2, words: [{ w: 'hi', s: 0, e: 0.4 }], speech: [], heard: [] }]);
   assert.deepEqual(log.states, ['ready', 'running', 'running', 'ready']);
   assert.deepEqual(log.results.map((r) => r.cuts), [[{ part: 1, s: 0, e: 0.4 }]]);
   assert.match(log.flashes[0], /Only the text/);

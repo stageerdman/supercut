@@ -143,6 +143,12 @@ Tests: none new; `npm run test:ui` and `npm run test:rust` green.
 ## Status
 - 2026-12-06: v2 written (Jony): spec `design/unrecognised-words.md`, this roadmap and contract. Nothing built yet.
   Next: Phase 1 (Uncle Bob).
+- 2026-12-06: Phases 1, 2 and 5 built (Uncle Bob). Rust: `heard.rs` (second listen, ±2 s, during
+  transcription; `STRONG`, `guess`, `is_strong`), `autocut/facts/unheard.rs` (strong spots placed in lines),
+  `prompt.rs` tags `[unheard 1.4 s after word 3: "…"]` + the check rule. JS: `src/ui/unheard.js` strength and
+  guess; Magic sends `heard`. Magic's tools: it lists strong spots via the tags and `check`; it cuts them only
+  by dropping their line (a line cut spans its first to last word, so spots inside go; a spot at a line's end
+  stays, per out-of-scope). Not built: the live eval case (needs real Claude). Next: Phase 3 (Jony).
 
 ## Decisions
 - **Two strengths, one detector.** Faint = 0.3–0.8 s without a guess, shown as punctuation; strong = ≥ 0.8 s or a
