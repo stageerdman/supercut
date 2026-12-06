@@ -26,25 +26,27 @@ function setup(proposals, parts = PARTS, before = []) {
 }
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≈ ${b}`);
 
-test('a cut in the middle plays 3 s either side of its join, skipping the cut', () => {
+const r3 = (spans) => spans.map((x) => ({ ...x, s: +x.s.toFixed(3), e: +x.e.toFixed(3) }));
+
+test('a cut in the middle plays 2.5 s either side of its join, skipping the cut', () => {
   const { cuts, list } = setup([prop(20, 22)]);
   const w = reviewWindow(list[0], PARTS, cuts);
-  close(w.from, 17); close(w.to, 23);
+  close(w.from, 17.5); close(w.to, 22.5);
   assert.equal(w.edge, null);
-  assert.deepEqual(w.spans, [{ part: 1, s: 17, e: 20 }, { part: 1, s: 22, e: 25 }]);
+  assert.deepEqual(r3(w.spans), [{ part: 1, s: 17.5, e: 20 }, { part: 1, s: 22, e: 24.5 }]);
 });
 
-test('at the start the window starts at 0:00 and still plays 6 s', () => {
+test('at the start the window starts at 0:00 and is just shorter: no shifting, the cut stays put', () => {
   const { cuts, list } = setup([prop(1, 2)]);
   const w = reviewWindow(list[0], PARTS, cuts);
-  assert.deepEqual([w.from, w.to, w.edge], [0, 6, 'start']);
-  assert.deepEqual(w.spans, [{ part: 1, s: 0, e: 1 }, { part: 1, s: 2, e: 7 }]);
+  assert.deepEqual([w.from, w.to, w.edge], [0, 3.5, 'start']);
+  assert.deepEqual(r3(w.spans), [{ part: 1, s: 0, e: 1 }, { part: 1, s: 2, e: 4.5 }]);
 });
 
-test('at the end the window ends at the end and starts 6 s before it', () => {
+test('at the end the window ends at the end and still starts 2.5 s before the join', () => {
   const { cuts, list } = setup([prop(57, 58)]);
   const w = reviewWindow(list[0], PARTS, cuts);
-  close(w.from, 53); close(w.to, 59);
+  close(w.from, 54.5); close(w.to, 59);
   assert.equal(w.edge, 'end');
   assert.deepEqual(w.spans.at(-1), { part: 1, s: 58, e: 60 });
 });
@@ -53,35 +55,37 @@ test('a window across two parts plays them in play order', () => {
   const parts = [{ id: 2, duration: 30 }, { id: 1, duration: 60 }]; // part 2 plays first
   const { cuts, list } = setup([prop(1, 2, 1)], parts);
   const w = reviewWindow(list[0], parts, cuts);
-  close(w.from, 28); close(w.to, 34);
-  assert.deepEqual(w.spans, [{ part: 2, s: 28, e: 30 }, { part: 1, s: 0, e: 1 }, { part: 1, s: 2, e: 5 }]);
+  close(w.from, 28.5); close(w.to, 33.5);
+  assert.deepEqual(r3(w.spans), [{ part: 2, s: 28.5, e: 30 }, { part: 1, s: 0, e: 1 }, { part: 1, s: 2, e: 4.5 }]);
 });
 
-test('a 40 s cut and a 0.3 s cut each get the same 6 s window around the join', () => {
+test('a 40 s cut and a 0.3 s cut each get the same 5 s window around the join', () => {
   for (const [s, e] of [[10, 50], [20, 20.3]]) {
     const { cuts, list } = setup([prop(s, e)]);
     const w = reviewWindow(list[0], PARTS, cuts);
-    close(w.to - w.from, 6);
-    assert.deepEqual(w.spans.map((x) => [x.s, x.e].map((t) => +t.toFixed(3))), [[s - 3, s], [e, e + 3]]);
+    close(w.to - w.from, 5);
+    assert.deepEqual(w.spans.map((x) => [x.s, x.e].map((t) => +t.toFixed(3))), [[s - 2.5, s], [e, e + 2.5]]);
     close(removed(list[0]), e - s);
   }
 });
 
-test('three fillers in 4 s are one stop; five are two, capped at 3', () => {
-  const three = setup([prop(20, 20.5), prop(21.5, 22), prop(23.5, 24)]);
-  assert.equal(three.list.length, 1);
-  assert.equal(stopCount(three.list[0], 3), 'Cuts 1–3 of 3');
-  const w = reviewWindow(three.list[0], PARTS, three.cuts);
-  assert.equal(w.spans.length, 4, 'every cut in it skipped');
+test('five fillers 1 s apart are one block, no cut limit; every cut in it skipped', () => {
   const five = setup([20, 21, 22, 23, 24].map((s) => prop(s, s + 0.4)));
-  assert.deepEqual(five.list.map((s) => [s.first, s.last]), [[1, 3], [4, 5]]);
-  assert.equal(stopCount(five.list[1], 5), 'Cuts 4–5 of 5');
+  assert.deepEqual(five.list.map((s) => [s.first, s.last]), [[1, 5]]);
+  assert.equal(stopCount(five.list[0], 5), 'Cuts 1–5 of 5');
+  assert.equal(reviewWindow(five.list[0], PARTS, five.cuts).spans.length, 6);
   assert.equal(stopCount(setup([prop(20, 21)]).list[0], 1), 'Cut 1 of 1');
 });
 
-test('cuts further apart than 3 s of edited time are separate stops', () => {
-  const { list } = setup([prop(10, 11), prop(15, 16)]);
-  assert.equal(list.length, 2);
+test('windows that touch join: joins 4.9 s apart are one block, 5.1 s apart are two', () => {
+  assert.equal(setup([prop(10, 11), prop(15.9, 16.5)]).list.length, 1, 'joins at 10 and 14.9');
+  assert.equal(setup([prop(10, 11), prop(16.1, 16.5)]).list.length, 2, 'joins at 10 and 15.1');
+});
+
+test('a long chain splits where its window would pass 30 s', () => {
+  const chain = setup(Array.from({ length: 10 }, (_, k) => prop(10 + 4 * k, 10.1 + 4 * k))); // joins 3.9 s apart
+  assert.deepEqual(chain.list.map((s) => [s.first, s.last]), [[1, 7], [8, 10]]);
+  for (const st of chain.list) assert.ok(reviewWindow(st, PARTS, chain.cuts).to - reviewWindow(st, PARTS, chain.cuts).from <= 30 + 1e-6);
 });
 
 test('your own cuts are reviewed, head and tail trims included and named', () => {
@@ -98,7 +102,7 @@ test('a head trim and a tail trim are stops with the start and the end window', 
   const cuts = normalize([you(0, 2), you(58, 60)], L);
   const list = stops(reviewCuts(emptyTrace(), cuts, PARTS), PARTS, cuts);
   assert.deepEqual(list.map((s) => reviewWindow(s, PARTS, cuts).edge), ['start', 'end']);
-  assert.deepEqual(reviewWindow(list[0], PARTS, cuts).spans, [{ part: 1, s: 2, e: 8 }]);
+  assert.deepEqual(reviewWindow(list[0], PARTS, cuts).spans, [{ part: 1, s: 2, e: 4.5 }]);
 });
 
 test("Magic's and yours together in play order; a cut Magic agreed with is counted once, as yours", () => {
@@ -149,14 +153,14 @@ test("Magic's cuts is empty before any run; a put-back cut is approved already",
 
 test('the stretch to frame: a middle cut, a head trim, a window across two parts', () => {
   const mid = setup([prop(20, 22)]);
-  assert.deepEqual(stretchOf(reviewWindow(mid.list[0], PARTS, mid.cuts), PARTS), { i0: 0, t0: 17, i1: 0, t1: 25, seconds: 8, gaps: 0 });
+  assert.deepEqual(stretchOf(reviewWindow(mid.list[0], PARTS, mid.cuts), PARTS), { i0: 0, t0: 17.5, i1: 0, t1: 24.5, seconds: 7, gaps: 0 });
   const head = normalize([you(0, 2)], L);
   const [trim] = stops(reviewCuts(emptyTrace(), head, PARTS), PARTS, head);
-  assert.deepEqual(stretchOf(reviewWindow(trim, PARTS, head), PARTS), { i0: 0, t0: 2, i1: 0, t1: 8, seconds: 6, gaps: 0 });
+  assert.deepEqual(stretchOf(reviewWindow(trim, PARTS, head), PARTS), { i0: 0, t0: 2, i1: 0, t1: 4.5, seconds: 2.5, gaps: 0 });
   const parts = [{ id: 2, duration: 30 }, { id: 1, duration: 60 }];
   const two = setup([prop(1, 2, 1)], parts);
   const s = stretchOf(reviewWindow(two.list[0], parts, two.cuts), parts);
-  assert.deepEqual(s, { i0: 0, t0: 28, i1: 1, t1: 5, seconds: 7, gaps: 1 }, '2 s of part 2, then 0–5 s of part 1');
+  assert.deepEqual(s, { i0: 0, t0: 28.5, i1: 1, t1: 4.5, seconds: 6, gaps: 1 }, '1.5 s of part 2, then 0–4.5 s of part 1');
 });
 
 test('a proposal put back counts as checked and is skipped by the next-unchecked step', () => {
@@ -186,7 +190,7 @@ test('an edge moved during review moves the join the window plays around', () =>
   const { trace, cuts } = setup([prop(20, 22)]);
   const moved = moveEdge(cuts, cuts[0], 'e', 23, L);
   const list = stops(reviewCuts(trace, moved, PARTS), PARTS, moved);
-  assert.deepEqual(reviewWindow(list[0], PARTS, moved).spans, [{ part: 1, s: 17, e: 20 }, { part: 1, s: 23, e: 26 }]);
+  assert.deepEqual(reviewWindow(list[0], PARTS, moved).spans, [{ part: 1, s: 17.5, e: 20 }, { part: 1, s: 23, e: 25.5 }]);
 });
 
 test('the reason names the kept take and adds the check note on that stretch', () => {

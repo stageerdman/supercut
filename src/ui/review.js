@@ -7,10 +7,10 @@ import { keptReason } from './magic.js';
 import { keptSpans, editedTime, editedLength } from './playback.js';
 
 const EPS = 1e-6;
-export const LEAD = 3; // s of edited time played before a join
-export const TAIL = 3; // … and after it
-export const CLOSE = 3; // s of edited time: a join this soon after the last one joins its stop
-export const MAX_GROUP = 3; // cuts in one stop, at most
+export const LEAD = 2.5; // s of edited time played before a join (design/review-timeline.md § 2)
+export const TAIL = 2.5; // … and after it
+export const CLOSE = LEAD + TAIL; // s of edited time: windows that touch are one block, however many cuts
+export const MAX_BLOCK = 30; // s: a block's window never passes this; a join that would push it past starts a new one
 const STILL_CUT = new Set(['kept', 'touched', 'adjusted']);
 const STOPS = new Set([...STILL_CUT, 'restored']); // agreed and gone are no joins to judge
 
@@ -97,7 +97,8 @@ function joinOf(item, parts, cuts) {
 }
 
 /**
- * Items grouped into stops: a join within CLOSE s of the one before joins its stop, at most MAX_GROUP cuts.
+ * Items grouped into stops (blocks): a join within CLOSE s of the one before joins its stop (their windows touch),
+ * any number of cuts, while the stop's window stays within MAX_BLOCK s.
  * `first`/`last` number the cuts (1-based) for "Cuts 7–8 of 38".
  */
 export function stops(items, parts, cuts) {
@@ -105,7 +106,8 @@ export function stops(items, parts, cuts) {
   items.forEach((item, k) => {
     const join = joinOf(item, parts, cuts);
     const last = out.at(-1);
-    if (last && last.items.length < MAX_GROUP && join - last.joins.at(-1) <= CLOSE + EPS) {
+    const near = last && join - last.joins.at(-1) <= CLOSE + EPS;
+    if (near && join - last.joins[0] + LEAD + TAIL <= MAX_BLOCK + EPS) {
       last.items.push(item);
       last.joins.push(join);
       last.last = k + 1;
@@ -136,15 +138,14 @@ export function spansBetween(parts, cuts, from, to) {
 }
 
 /**
- * The window a stop plays: LEAD s before its first join to TAIL s after its last, in edited time, shifted to keep
- * its full length at the video's start or end. `edge` says which ('start' | 'end' | null). `spans` are what plays.
+ * The window a stop plays: LEAD s before its first join to TAIL s after its last, in edited time, clamped to the
+ * video (no shifting: the cut stays in the middle, the window is just shorter at the start or end). `edge` says
+ * where it was clamped ('start' | 'end' | null). `spans` are what plays.
  */
 export function reviewWindow(stop, parts, cuts) {
   const total = editedLength(parts, cuts);
-  const want = stop.joins.at(-1) + TAIL - (stop.joins[0] - LEAD);
-  let from = stop.joins[0] - LEAD, to = stop.joins.at(-1) + TAIL, edge = null;
-  if (from < -EPS) [from, to, edge] = [0, Math.min(total, want), 'start'];
-  else if (to > total + EPS) [from, to, edge] = [Math.max(0, total - want), total, 'end'];
+  const from = Math.max(0, stop.joins[0] - LEAD), to = Math.min(total, stop.joins.at(-1) + TAIL);
+  const edge = stop.joins[0] - LEAD < -EPS ? 'start' : stop.joins.at(-1) + TAIL > total + EPS ? 'end' : null;
   return { from, to, edge, spans: spansBetween(parts, cuts, from, to) };
 }
 
