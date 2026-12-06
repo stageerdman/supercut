@@ -1,0 +1,40 @@
+[
+  { "name": "no speech runs: nothing unheard", "speech": [], "words": [{ "s": 0.0, "e": 1.0 }], "want": [] },
+  { "name": "a run with no words is all unheard", "speech": [{ "s": 1.0, "e": 2.5 }], "words": [], "want": [{ "s": 1.0, "e": 2.5 }] },
+  {
+    "name": "words cover the run: nothing unheard",
+    "speech": [{ "s": 0.2, "e": 1.6 }],
+    "words": [{ "s": 0.1, "e": 0.9 }, { "s": 0.9, "e": 1.7 }],
+    "want": []
+  },
+  {
+    "name": "gaps before, between and after words",
+    "speech": [{ "s": 0.0, "e": 5.0 }],
+    "words": [{ "s": 1.0, "e": 1.5 }, { "s": 2.5, "e": 3.0 }],
+    "want": [{ "s": 0.0, "e": 1.0 }, { "s": 1.5, "e": 2.5 }, { "s": 3.0, "e": 5.0 }]
+  },
+  {
+    "name": "exactly 0.3 s counts even when the subtraction lands a hair under",
+    "speech": [{ "s": 2.0, "e": 2.3 }],
+    "words": [],
+    "want": [{ "s": 2.0, "e": 2.3 }]
+  },
+  {
+    "name": "under 0.3 s is a word edge, not missed speech",
+    "speech": [{ "s": 1.0, "e": 2.0 }],
+    "words": [{ "s": 1.29, "e": 1.71 }],
+    "want": []
+  },
+  {
+    "name": "overlapping words never move the edge back",
+    "speech": [{ "s": 0.0, "e": 3.0 }],
+    "words": [{ "s": 0.0, "e": 1.5 }, { "s": 1.0, "e": 1.2 }, { "s": 2.0, "e": 2.2 }],
+    "want": [{ "s": 1.5, "e": 2.0 }, { "s": 2.2, "e": 3.0 }]
+  },
+  {
+    "name": "each run on its own; words outside every run are ignored",
+    "speech": [{ "s": 0.0, "e": 1.0 }, { "s": 4.0, "e": 5.0 }],
+    "words": [{ "s": 0.0, "e": 0.5 }, { "s": 2.0, "e": 3.0 }, { "s": 4.5, "e": 5.0 }],
+    "want": [{ "s": 0.5, "e": 1.0 }, { "s": 4.0, "e": 4.5 }]
+  }
+]

@@ -9,6 +9,7 @@ mod claude;
 mod confirm;
 mod error;
 mod export;
+mod heard;
 mod ids;
 mod jobs;
 mod keep_awake;

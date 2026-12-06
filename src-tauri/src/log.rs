@@ -29,6 +29,11 @@ pub fn info(scope: &str, trace: &str, msg: impl AsRef<str>) {
     write("INFO ", scope, trace, msg.as_ref());
 }
 
+/// Something went wrong but the work carried on without it.
+pub fn warn(scope: &str, trace: &str, msg: impl AsRef<str>) {
+    write("WARN ", scope, trace, msg.as_ref());
+}
+
 pub fn error(scope: &str, trace: &str, msg: impl AsRef<str>) {
     write("ERROR", scope, trace, msg.as_ref());
 }

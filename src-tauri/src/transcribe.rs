@@ -3,6 +3,7 @@
 
 use crate::audio::{self, RATE};
 use crate::error::AppError;
+use crate::heard::{self, Heard};
 use crate::keep_awake::KeepAwake;
 use crate::log;
 use crate::parakeet;
@@ -11,10 +12,10 @@ use crate::recognizer::{SpeechRecognizer, Token};
 use crate::speech::Span;
 use crate::vad;
 use crate::words::{merge_tokens, Word};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-#[derive(Serialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct Transcript {
     pub text: String,
     pub words: Vec<Word>,
@@ -22,10 +23,14 @@ pub struct Transcript {
     /// words: word times are coarse, and speech the recognizer missed has no word at all.
     pub speech: Vec<Span>,
     pub seconds: f64,
+    /// The second listen: what was heard in unheard spots of at least `heard::LISTEN_MIN`, only where new words
+    /// came back. Absent on transcripts made before it existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub heard: Vec<Heard>,
 }
 
 /// Millisecond precision: enough for cuts, and no f32 noise like 0.4000000059604645.
-fn ms(t: f64) -> f64 {
+pub(crate) fn ms(t: f64) -> f64 {
     (t * 1000.0).round() / 1000.0
 }
 
@@ -33,25 +38,38 @@ fn shift(tokens: Vec<Token>, offset: f64) -> Vec<Token> {
     tokens.into_iter().map(|t| Token { s: ms(offset + t.s), e: ms(offset + t.e), ..t }).collect()
 }
 
+/// Recognizes `samples[a..b]` and returns its words on the file's clock.
+pub(crate) fn hear(rec: &mut dyn SpeechRecognizer, samples: &[f32], a: usize, b: usize) -> Result<Vec<Word>, AppError> {
+    Ok(merge_tokens(&shift(rec.recognize(&samples[a..b])?, a as f64 / RATE as f64)))
+}
+
 /// The pipeline without I/O: cut the talking in `speech` into pieces, recognize each, put the words on the
-/// file's clock. `progress(pieces done, pieces total)`.
+/// file's clock, then listen again to the unheard spots. `progress(done, total)`: total is the pieces, and grows
+/// by the spots to listen to once the pieces are done.
 pub fn transcribe_samples(
     rec: &mut dyn SpeechRecognizer,
     samples: &[f32],
     speech: &[Span],
+    trace: &str,
     mut progress: impl FnMut(usize, usize),
 ) -> Result<Transcript, AppError> {
     let pieces = pieces::plan(speech, samples.len());
     let mut words = Vec::new();
     for (k, p) in pieces.iter().enumerate() {
         progress(k, pieces.len());
-        let tokens = shift(rec.recognize(&samples[p.a..p.b])?, p.a as f64 / RATE as f64);
-        words.extend(merge_tokens(&tokens).into_iter().filter(|w| p.keeps(w.s)));
+        words.extend(hear(rec, samples, p.a, p.b)?.into_iter().filter(|w| p.keeps(w.s)));
     }
-    progress(pieces.len(), pieces.len());
+    let speech: Vec<Span> = speech.iter().map(|r| Span { s: ms(r.s), e: ms(r.e) }).collect();
+    let spots = heard::spots(&speech, &words);
+    let total = pieces.len() + spots.iter().filter(|s| heard::worth_listening(s)).count();
+    let mut done = pieces.len();
+    progress(done, total);
+    let heard = heard::listen(rec, samples, &words, &spots, trace, || {
+        done += 1;
+        progress(done, total);
+    });
     let text = words.iter().map(|w| w.w.as_str()).collect::<Vec<_>>().join(" ");
-    let speech = speech.iter().map(|r| Span { s: ms(r.s), e: ms(r.e) }).collect();
-    Ok(Transcript { text, words, speech, seconds: samples.len() as f64 / RATE as f64 })
+    Ok(Transcript { text, words, speech, seconds: samples.len() as f64 / RATE as f64, heard })
 }
 
 /// The real thing: bundled ffmpeg + Silero + Parakeet, Mac kept awake until done. `trace` tags the log lines.
@@ -67,7 +85,7 @@ pub fn transcribe_file(
         let _awake = KeepAwake::start();
         let samples = audio::decode(ffmpeg, input)?;
         let speech = vad::speech(&samples)?;
-        parakeet::with_model(model, |p| transcribe_samples(p, &samples, &speech, progress))
+        parakeet::with_model(model, |p| transcribe_samples(p, &samples, &speech, trace, progress))
     })();
     match &result {
         Ok(t) => log::info(
@@ -160,7 +178,7 @@ mod tests {
         let said = hundred_words();
         // Ten runs of talking with 0.5 s between them: pieces of three runs each.
         let speech: Vec<Span> = (0..10).map(|k| span(10.0 * k as f64 + 0.2, 10.0 * k as f64 + 9.7)).collect();
-        let t = transcribe_samples(&mut Marked, &spoken(101.0, &said), &speech, |_, _| {}).unwrap();
+        let t = transcribe_samples(&mut Marked, &spoken(101.0, &said), &speech, "test", |_, _| {}).unwrap();
         heard_once_at_file_time(&t, &said);
         assert_eq!((t.seconds, t.speech.len()), (101.0, 10), "the speech runs ride along");
         assert!(t.text.starts_with("w1 w2 w3"));
@@ -169,30 +187,105 @@ mod tests {
     #[test]
     fn talking_without_a_pause_is_heard_across_window_seams() {
         let said = hundred_words();
-        let t = transcribe_samples(&mut Marked, &spoken(101.0, &said), &[span(0.2, 99.7)], |_, _| {}).unwrap();
+        let t = transcribe_samples(&mut Marked, &spoken(101.0, &said), &[span(0.2, 99.7)], "test", |_, _| {}).unwrap();
         heard_once_at_file_time(&t, &said);
     }
 
     #[test]
     fn progress_counts_every_piece_then_finishes() {
         let said = hundred_words();
-        let speech = [span(0.2, 9.7), span(40.2, 49.7), span(80.2, 89.7)];
+        let speech = [span(0.2, 0.7), span(40.2, 40.7), span(80.2, 80.7)];
         let mut seen = Vec::new();
-        transcribe_samples(&mut Marked, &spoken(101.0, &said), &speech, |d, n| seen.push((d, n))).unwrap();
+        transcribe_samples(&mut Marked, &spoken(101.0, &said), &speech, "test", |d, n| seen.push((d, n))).unwrap();
         assert_eq!(seen, [(0, 3), (1, 3), (2, 3), (3, 3)]);
     }
 
     #[test]
+    fn progress_runs_on_through_the_spots_listened_to_again() {
+        let said = [span(0.2, 0.7), span(1.0, 1.6), span(40.2, 40.7)];
+        // Speech everywhere words are, plus 1.2 s nobody wrote down at 41: pieces 2, spots worth listening 1.
+        let speech = [span(0.2, 1.6), span(40.2, 41.9)];
+        let mut seen = Vec::new();
+        let t = transcribe_samples(&mut Marked, &spoken(45.0, &said), &speech, "test", |d, n| seen.push((d, n))).unwrap();
+        assert_eq!(seen, [(0, 2), (1, 2), (2, 3), (3, 3)]);
+        assert!(t.heard.is_empty(), "silence heard again brings no words");
+    }
+
+    #[test]
+    fn a_word_the_pieces_missed_comes_back_from_the_second_listen() {
+        let said = [span(0.2, 0.7), span(1.0, 1.6), span(2.0, 2.5)];
+        // The piece pass is deaf to w2; the second listen hears it.
+        let mut rec = Once { first: true };
+        let t =transcribe_samples(&mut rec, &spoken(5.0, &said), &[span(0.2, 2.5)], "test", |_, _| {}).unwrap();
+        assert_eq!(t.words.iter().map(|w| w.w.as_str()).collect::<Vec<_>>(), ["w1", "w3"]);
+        assert_eq!(t.heard, [Heard { s: 0.7, e: 2.0, text: "w2".into() }]);
+    }
+
+    /// Hears everything but word 2 on its first call, everything after.
+    struct Once {
+        first: bool,
+    }
+
+    impl SpeechRecognizer for Once {
+        fn recognize(&mut self, samples: &[f32]) -> Result<Vec<Token>, AppError> {
+            let tokens = Marked.recognize(samples)?;
+            let drop_w2 = std::mem::replace(&mut self.first, false);
+            Ok(tokens.into_iter().filter(|t| !(drop_w2 && t.text == "▁w2")).collect())
+        }
+    }
+
+    #[test]
+    fn heard_round_trips_and_old_transcripts_load_without_it() {
+        let t = Transcript {
+            text: "a".into(),
+            words: vec![Word { w: "a".into(), s: 0.0, e: 0.5 }],
+            speech: vec![span(0.0, 2.0)],
+            seconds: 2.0,
+            heard: vec![Heard { s: 0.5, e: 2.0, text: "ale to".into() }],
+        };
+        let json = serde_json::to_string(&t).unwrap();
+        assert_eq!(serde_json::from_str::<Transcript>(&json).unwrap(), t);
+        let old = r#"{"text":"a","words":[],"speech":[],"seconds":2.0}"#;
+        assert_eq!(serde_json::from_str::<Transcript>(old).unwrap().heard, []);
+        let none = Transcript { heard: vec![], ..t };
+        assert!(!serde_json::to_string(&none).unwrap().contains("heard"), "nothing heard, no field");
+    }
+
+    #[test]
+    fn a_failing_second_listen_never_fails_the_transcript() {
+        let said = [span(0.2, 0.7)];
+        // One piece, then every call fails: the spot at [0.7, 1.5) is skipped, the words stay.
+        let mut rec = FailAfter { calls: 0, ok: 1 };
+        let t = transcribe_samples(&mut rec, &spoken(3.0, &said), &[span(0.2, 1.5)], "test", |_, _| {}).unwrap();
+        assert_eq!((t.words.len(), t.heard.len(), rec.calls), (1, 0, 2));
+    }
+
+    struct FailAfter {
+        calls: usize,
+        ok: usize,
+    }
+
+    impl SpeechRecognizer for FailAfter {
+        fn recognize(&mut self, samples: &[f32]) -> Result<Vec<Token>, AppError> {
+            self.calls += 1;
+            if self.calls > self.ok {
+                return Broken.recognize(samples);
+            }
+            Marked.recognize(samples)
+        }
+    }
+
+    #[test]
     fn where_nobody_talks_nothing_is_sent_to_the_recognizer() {
-        let t = transcribe_samples(&mut Broken, &vec![0.0; 5 * S], &[], |_, _| {}).unwrap();
+        let t = transcribe_samples(&mut Broken, &vec![0.0; 5 * S], &[], "test", |_, _| {}).unwrap();
         assert_eq!((t.words.len(), t.seconds), (0, 5.0));
-        let t = transcribe_samples(&mut Broken, &[], &[], |_, _| {}).unwrap();
+        let t = transcribe_samples(&mut Broken, &[], &[], "test", |_, _| {}).unwrap();
         assert_eq!((t.words.len(), t.seconds), (0, 0.0));
     }
 
     #[test]
     fn a_recognizer_failure_reaches_the_caller() {
-        let err = transcribe_samples(&mut Broken, &vec![0.0; 5 * S], &[span(1.0, 2.0)], |_, _| {}).unwrap_err();
+        let err = transcribe_samples(&mut Broken, &vec![0.0; 5 * S], &[span(1.0, 2.0)], "test", |_, _| {}).unwrap_err();
         assert_eq!(err.to_string(), "Transcription failed: out of memory");
     }
 
