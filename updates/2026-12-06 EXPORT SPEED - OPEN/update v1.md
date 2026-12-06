@@ -17,7 +17,7 @@ drop anyone can see, and prove it with numbers measured the same way before and 
    (`Format::picture`): MP4 x264 `-preset slow` → `-preset veryfast` (CRF 14 kept); ProRes `prores_ks` →
    `prores_videotoolbox -profile:v hq`, falling back to `prores_ks` if the hardware encoder fails to open (base M1
    has no ProRes engine). Check the picture on a real recording, re-run `npm run bench:export`, compare with the
-   baseline below. Expected: MP4 ~20 → ~9 min per hour, ProRes ~38 → ~11 min per hour.
+   baseline below. Expected: MP4 ~20 → ~9 min per hour (×2.2), ProRes ~38 → ~11 min per hour (×3.5).
 4. **Optional: VideoToolbox H.264 as a "busy Mac" path** — only if users export while doing heavy work; on an idle
    M3 it is slower than x264 veryfast.
 5. **Parked: smart cut for MP4** — prototype misplaced frames; big risks (see `wiki.md`). Revisit only if phase 3

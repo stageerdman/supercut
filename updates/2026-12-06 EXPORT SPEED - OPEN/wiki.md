@@ -37,6 +37,11 @@ Durable lessons from the export speed benchmark and spike (2026-12-06/07).
 | prores_videotoolbox + hardware decode | 12.1 | 82.5 | 97.9 | 47.8 | small extra gain |
 | smart cut + x264 slow / veryfast | 7.2 / 3.7 | 1.69 | 93.0 | 35.6 | 59% of frames copied; **frames misplaced** |
 
+Repeat (3 runs each, per hour): x264 slow 14.1 / 14.7 / 14.6 → **14.5**; x264 veryfast 6.5 / 5.7 / 7.3 → **6.5**;
+VideoToolbox H.264 q65 8.0 / 10.1 / 8.1 → **8.7**; prores_videotoolbox 12.9 / 13.6 / 10.0 → **12.2**. The ranking holds.
+The spike is picture only, so its absolute times are below the engine's (19.5 / 37.8 min); use the ratios
+(MP4 ×2.2, ProRes ×3.5) to predict the engine: ~9 min and ~11 min per hour.
+
 ## Lessons
 
 - **Encoder preset is the biggest cheap lever.** For screen recordings x264 `slow` buys nothing over `veryfast` at
