@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 pub const MIN_UNHEARD: f64 = 0.3;
 /// Seconds: shorter spots are mostly one clipped syllable, and a second listen rarely finds anything in them.
 pub const LISTEN_MIN: f64 = 0.5;
+/// Seconds: from here a spot is mostly real speech (`STRONG_UNHEARD` in unheard.js). Shorter ones are strong
+/// only when a second listen heard words in them.
+pub const STRONG: f64 = 0.8;
 /// Seconds of audio on each side of a spot: alone, a short clip is heard as English ("Yeah.").
 const CONTEXT: f64 = 2.0;
 /// A word starting this much before the spot still belongs to it: word times are coarse.
@@ -76,6 +79,19 @@ pub fn listen(
         each();
     }
     out
+}
+
+/// What the second listen heard inside `spot`: the overlapping entries' text, joined (`withStrength` in
+/// unheard.js). None when nothing was heard there.
+pub fn guess(spot: &Span, heard: &[Heard]) -> Option<String> {
+    let texts: Vec<&str> =
+        heard.iter().filter(|h| !h.text.is_empty() && h.s < spot.e && h.e > spot.s).map(|h| h.text.as_str()).collect();
+    (!texts.is_empty()).then(|| texts.join(" "))
+}
+
+/// Strong spots reach Magic; faint ones only show as a quiet mark.
+pub fn is_strong(spot: &Span, guess: Option<&str>) -> bool {
+    spot.e - spot.s >= STRONG - TOLERANCE || guess.is_some()
 }
 
 pub fn worth_listening(spot: &Span) -> bool {

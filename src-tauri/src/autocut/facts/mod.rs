@@ -6,12 +6,14 @@ mod false_starts;
 mod fillers;
 mod pauses;
 mod repeats;
+mod unheard;
 
 use super::lines::{Line, PartWords};
 use serde::Serialize;
 
 pub use pauses::Pause;
 pub use repeats::emphasis_twin;
+pub use unheard::Unheard;
 
 /// A phrase said twice in a row inside a line: words `first` then again as `again` (1-based, inclusive).
 #[derive(Serialize, Debug, Clone, Copy, PartialEq)]
@@ -35,11 +37,13 @@ impl LineFacts {
     }
 }
 
-/// Everything found: per-line facts (only lines with something to say) and the real pauses.
+/// Everything found: per-line facts (only lines with something to say), the real pauses and the strong
+/// unheard spots.
 #[derive(Serialize, Debug, Clone, Default, PartialEq)]
 pub struct Facts {
     pub lines: Vec<LineFacts>,
     pub pauses: Vec<Pause>,
+    pub unheard: Vec<Unheard>,
 }
 
 impl Facts {
@@ -49,6 +53,10 @@ impl Facts {
 
     pub fn pauses_in(&self, id: u32) -> impl Iterator<Item = &Pause> {
         self.pauses.iter().filter(move |p| p.line == id)
+    }
+
+    pub fn unheard_in(&self, id: u32) -> impl Iterator<Item = &Unheard> {
+        self.unheard.iter().filter(move |u| u.line == id)
     }
 }
 
@@ -60,7 +68,20 @@ pub fn find(parts: &[PartWords], lines: &[Line]) -> Facts {
         repeats: repeats::in_line(&tokens[i]),
         false_start: false_starts::is_false_start(l, lines.get(i + 1), &tokens[i], tokens.get(i + 1)),
     });
-    Facts { lines: per_line.filter(|f| !f.is_empty()).collect(), pauses: pauses::find(parts, lines) }
+    Facts {
+        lines: per_line.filter(|f| !f.is_empty()).collect(),
+        pauses: pauses::find(parts, lines),
+        unheard: unheard::find(parts, lines),
+    }
+}
+
+/// Where a stretch `s`–`e` of part `part` sits: the line of the word said last before its middle, and that word's
+/// position in the line (1-based), or None when it is the line's last word. None before the first word.
+fn place(part: &PartWords, lines: &[Line], s: f64, e: f64) -> Option<(u32, Option<usize>)> {
+    let middle = (s + e) / 2.0;
+    let word = part.words.iter().rposition(|w| w.s < middle)?;
+    let line = lines.iter().find(|l| l.part == part.id && l.from <= word && word < l.to)?;
+    Some((line.id, (word + 1 < line.to).then_some(word - line.from + 1)))
 }
 
 /// The line's words as compared, one per word Claude sees, so index + 1 is the word's position.

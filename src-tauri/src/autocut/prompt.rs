@@ -1,6 +1,6 @@
 //! What Claude reads: the editing rules (system prompt) and the numbered lines.
 
-use super::facts::Facts;
+use super::facts::{Facts, Unheard};
 use super::lines::Line;
 
 pub const RULES: &str = "You edit spoken video transcripts. You get numbered lines. \
@@ -18,7 +18,9 @@ Each why is one plain line under 70 characters that says what to do, like \"Two 
 Leave color out unless the user's rules ask for a note colour (yellow, red, blue, violet or teal).\n\n\
 The app measured some facts and shows them as tags after a line: [filler 2,5] (words 2 and 5 are fillers), \
 [repeat 1-2=3-4] (words 1–2 said again as 3–4), [false start] (likely abandoned, said again next), \
-[pause 1.8 s after word 3] (a long silence mid-sentence: often the speaker lost the thread, look at what follows). Tags are hints; you judge. \
+[pause 1.8 s after word 3] (a long silence mid-sentence: often the speaker lost the thread, look at what follows), \
+[unheard 1.4 s after word 3: \"maybe\"] (speech the transcript has no words for, with what a second listen heard, if anything): \
+if it's in a line you keep, list that line under check. Tags are hints; you judge. \
 Give every drop a kind: stumble (a false start, fumble or stutter), filler or other; the app marks retakes itself. \
 In lines you keep, you may cut words with cut_words: line, from and to (word positions as counted in that line, from 1), \
 text (exactly those words), kind and reason. Use it for fillers and stutters that add nothing; \
@@ -72,7 +74,25 @@ fn tags(line: u32, facts: &Facts, grouped: bool) -> String {
     }
     let stumbles = facts.pauses_in(line).filter(|p| p.seconds() >= STUMBLE_PAUSE_S);
     tags.extend(stumbles.filter_map(|p| p.after_word.map(|w| format!("pause {:.1} s after word {w}", p.seconds()))));
+    tags.extend(facts.unheard_in(line).map(unheard));
     tags.iter().map(|t| format!(" [{t}]")).collect()
+}
+
+/// Longer guesses cost tokens and say no more about whether to listen.
+const GUESS_CHARS: usize = 40;
+
+/// "unheard 1.4 s after word 3: \"ale to\"" or "unheard 1.4 s at the end".
+fn unheard(u: &Unheard) -> String {
+    let at = u.after_word.map_or("at the end".into(), |w| format!("after word {w}"));
+    let guess = u.guess.as_deref().map_or(String::new(), |g| format!(": \"{}\"", short(&g.replace('"', "'"))));
+    format!("unheard {:.1} s {at}{guess}", u.seconds())
+}
+
+fn short(text: &str) -> String {
+    match text.char_indices().nth(GUESS_CHARS) {
+        Some((cut, _)) => format!("{}…", &text[..cut]),
+        None => text.into(),
+    }
 }
 
 fn span((a, b): (usize, usize)) -> String {
@@ -103,9 +123,35 @@ mod tests {
                 Pause { part: 1, line: 1, after_word: Some(4), s: 3.0, e: 3.6 },
                 Pause { part: 1, line: 1, after_word: None, s: 4.0, e: 6.0 },
             ],
+            ..Default::default()
         };
         let want = "1: So um we we go. [filler 2] [repeat 3=4] [false start] [pause 1.8 s after word 3]\n2: Bye.\n";
         assert_eq!(transcript(&lines, &[], &facts), want, "only long silences mid-sentence are shown");
+    }
+
+    fn spot(after_word: Option<usize>, s: f64, e: f64, guess: Option<&str>) -> Unheard {
+        Unheard { part: 1, line: 1, after_word, s, e, guess: guess.map(Into::into) }
+    }
+
+    fn tagged(unheard: Vec<Unheard>) -> String {
+        transcript(&split(&[part(1, "So we go on.")]), &[], &Facts { unheard, ..Default::default() })
+    }
+
+    #[test]
+    fn strong_unheard_spots_are_tags_after_their_line() {
+        assert_eq!(tagged(vec![spot(Some(3), 1.0, 2.4, None)]), "1: So we go on. [unheard 1.4 s after word 3]\n");
+        assert_eq!(
+            tagged(vec![spot(Some(3), 1.0, 2.4, Some("ale to"))]),
+            "1: So we go on. [unheard 1.4 s after word 3: \"ale to\"]\n"
+        );
+        assert_eq!(tagged(vec![spot(None, 3.0, 4.0, None)]), "1: So we go on. [unheard 1.0 s at the end]\n");
+    }
+
+    #[test]
+    fn a_long_guess_is_cut_to_40_characters_and_keeps_the_tag_quoted() {
+        let long = "ale to \"bylo\" opravdu hodně dlouhé a tohle je moc";
+        let got = tagged(vec![spot(Some(1), 0.5, 1.1, Some(long))]);
+        assert_eq!(got, "1: So we go on. [unheard 0.6 s after word 1: \"ale to 'bylo' opravdu hodně dlouhé a toh…\"]\n");
     }
 
     #[test]
@@ -125,7 +171,7 @@ mod tests {
 
     #[test]
     fn the_rules_say_when_to_ask_for_a_check_and_how_rarely() {
-        for rule in ["Never use check to explain a cut", "don't flag emphasis you kept", "Zero is the normal answer", "one per 3 minutes", "never more than 5", "under 70 characters"] {
+        for rule in ["unheard", "list that line under check", "Never use check to explain a cut", "don't flag emphasis you kept", "Zero is the normal answer", "one per 3 minutes", "never more than 5", "under 70 characters"] {
             assert!(RULES.contains(rule), "missing: {rule}");
         }
     }

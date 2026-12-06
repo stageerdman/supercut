@@ -1,6 +1,7 @@
 //! Real pauses: the silences between the part's speech runs (Silero on the audio). Never word gaps: a word's
 //! end runs on into the silence after it (wiki: AUDIO PAUSES). A part without speech runs has no pauses.
 
+use super::place;
 use crate::autocut::lines::{Line, PartWords};
 use serde::Serialize;
 
@@ -33,17 +34,12 @@ fn in_part(part: &PartWords, lines: &[Line]) -> Vec<Pause> {
     part.speech
         .windows(2)
         .filter(|w| w[1].s - w[0].e >= MIN_PAUSE_S)
-        .filter_map(|w| place(part, lines, w[0].e, w[1].s))
+        .filter_map(|w| {
+            let (s, e) = (w[0].e, w[1].s);
+            let (line, after_word) = place(part, lines, s, e)?;
+            Some(Pause { part: part.id, line, after_word, s, e })
+        })
         .collect()
-}
-
-/// Which line the silence belongs to: the word said last before its middle. None before the first word.
-fn place(part: &PartWords, lines: &[Line], s: f64, e: f64) -> Option<Pause> {
-    let middle = (s + e) / 2.0;
-    let word = part.words.iter().rposition(|w| w.s < middle)?;
-    let line = lines.iter().find(|l| l.part == part.id && l.from <= word && word < l.to)?;
-    let after_word = (word + 1 < line.to).then_some(word - line.from + 1);
-    Some(Pause { part: part.id, line: line.id, after_word, s, e })
 }
 
 #[cfg(test)]
