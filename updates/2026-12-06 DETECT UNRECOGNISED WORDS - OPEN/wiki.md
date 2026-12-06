@@ -75,3 +75,8 @@ out", but Magic has no evidence to do it.
    (with the re-heard words when there are some: `[unheard 1.4 s after word 3: "maybe these"]`), and one rule line:
    "speech the transcript has no words for: if it sits in a take you keep, list the line under check".
 5. Pauses stay correct already: pauses come from speech runs, so unheard speech is never cut as silence.
+
+## Released (2026-12-06)
+- Shipped in **0.1.19** (`npm run release -- 0.1.19`), live at https://magiccut.erdman.xyz; DMG in
+  `dist/MagicCut_0.1.19.dmg`. `check-shared-dmg.js 0.1.19 --older dist/older/MagicCut_0.1.18.dmg` (in the CHECK FOR
+  UPDATES update) proves the live 0.1.18 build finds 0.1.19 through Settings' check and installs it.

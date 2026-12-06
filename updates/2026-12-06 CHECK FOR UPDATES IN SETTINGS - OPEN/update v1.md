@@ -53,6 +53,8 @@ the toolbar pill and the section share one state, so a download started in eithe
 - [x] Older install, live (2026-12-06, release 0.1.18): `check-shared-dmg.js` takes `--older <dmg>`. The site's
   0.1.17 `MagicCut.dmg`, saved before releasing, installed clean, ran Settings' check against the live feed, found
   0.1.18 and installed it in place (Info.plist then reads 0.1.18).
+- [x] Same check for release 0.1.19 (2026-12-06): the site's 0.1.18 `MagicCut.dmg` (the release installed in
+  /Applications) found 0.1.19 through Settings' check and installed it; Start (`npm run app`) then installs 0.1.19.
 
 ## Decisions
 - The background download at launch stays (Pixel's call in the DMG update). The manual check only reports; if the
