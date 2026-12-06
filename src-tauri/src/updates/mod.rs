@@ -3,6 +3,8 @@
 //! downloads and replaces the app in the background at once; the next launch runs it.
 //! The toolbar pill (src/ui/update.js) asks `check` once, and its click waits in `install`, which joins the running
 //! download (or retries a failed one); `update://progress` events carry the download's running totals.
+//! Settings' "Check for updates" asks `check_now`, a fresh look that only reports (Phase::Available); its
+//! "Update to …" click is the same `install`.
 
 mod schedule;
 mod state;
@@ -64,6 +66,58 @@ pub fn check(app: &AppHandle) -> Option<Found> {
     found
 }
 
+/// Settings' "Check for updates": a fresh look at the manifest that only reports, never downloads. Waits for a look
+/// already running instead of starting a second one; a download under way or done is returned as is. Blocking.
+pub fn check_now(app: &AppHandle) -> Result<Option<Found>, AppError> {
+    if cfg!(debug_assertions) {
+        return Err(AppError::Update("updates only work in the installed app".into()));
+    }
+    let updates = app.state::<Updates>();
+    loop {
+        let now = updates.state.lock().unwrap().clone();
+        if matches!(now.phase, Phase::Downloading | Phase::Ready) {
+            return Ok(now.found);
+        }
+        if let Ok(_one_look) = updates.looking.try_lock() {
+            return look_only(app, &updates, now);
+        }
+        let s = updates.wait(CHECK_WAIT, |s| s.phase != Phase::Checking);
+        if s.phase == Phase::Checking {
+            return Err(AppError::Update("the update server took too long to answer".into()));
+        }
+    }
+}
+
+/// One look that only reports. On an error the state is put back as it was: a failed check changes nothing.
+fn look_only(app: &AppHandle, updates: &Updates, before: State) -> Result<Option<Found>, AppError> {
+    updates.change(|s| s.phase = Phase::Checking);
+    let fetched = tauri::async_runtime::block_on(async { app.updater()?.check().await });
+    match fetched {
+        Ok(update) => {
+            let found = update.as_ref().map(found_in);
+            log::info("updates", TRACE, format!("manual check: {}", found.as_ref().map_or("up to date", |f| &f.version)));
+            updates.change(|s| {
+                *s = before;
+                s.checked(found);
+            });
+            Ok(updates.state.lock().unwrap().found.clone())
+        }
+        Err(e) => {
+            log::error("updates", TRACE, format!("manual check failed: {e}"));
+            updates.change(|s| *s = before);
+            Err(AppError::Update(e.to_string()))
+        }
+    }
+}
+
+fn found_in(update: &tauri_plugin_updater::Update) -> Found {
+    Found {
+        version: update.version.clone(),
+        notes: update.body.clone().unwrap_or_default(),
+        date: update.raw_json.get("pub_date").and_then(|d| d.as_str()).map(String::from),
+    }
+}
+
 /// Relaunches the app, which then runs the installed update.
 pub fn restart(app: &AppHandle) -> ! {
     log::info("updates", TRACE, "restarting into the update");
@@ -111,11 +165,7 @@ async fn check_and_install(app: &AppHandle, updates: &Updates) -> Result<Outcome
         updates.change(|s| *s = State { phase: Phase::Idle, found: None });
         return Ok(Outcome::UpToDate);
     };
-    let found = Found {
-        version: update.version.clone(),
-        notes: update.body.clone().unwrap_or_default(),
-        date: update.raw_json.get("pub_date").and_then(|d| d.as_str()).map(String::from),
-    };
+    let found = found_in(&update);
     log::info("updates", TRACE, format!("found {}, downloading", found.version));
     updates.change(|s| *s = State { phase: Phase::Downloading, found: Some(found.clone()) });
     let mut progress = Progress::default();

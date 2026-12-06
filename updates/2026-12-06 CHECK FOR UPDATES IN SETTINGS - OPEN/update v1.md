@@ -37,7 +37,7 @@ the toolbar pill and the section share one state, so a download started in eithe
 - `npm run app`: Start opens the newest build.
 
 ## Status
-- [ ] Phase 1
+- [x] Phase 1 — `check_now` + `Phase::Available` + `update_check_now` + `--check-for-updates`; 3 new state tests.
 - [ ] Phase 2
 - [ ] Phase 3
 - [ ] Phase 4

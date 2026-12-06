@@ -18,6 +18,8 @@ pub enum Phase {
     Checking,
     /// Not looking: up to date, offline before anything was found, nowhere to look, or a dev build.
     Idle,
+    /// Found by a manual check (Settings), waiting for the person's click to download.
+    Available,
     Downloading,
     /// Installed on disk; the next launch runs it.
     Ready,
@@ -53,9 +55,20 @@ impl State {
         }
     }
 
-    /// Whether `update_install` must start a look itself: the last download failed, nothing is running.
+    /// Whether `update_install` must start a look itself: nothing is downloading (it failed, or waits for a click).
     pub fn needs_retry(&self) -> bool {
-        matches!(self.phase, Phase::Failed(_))
+        matches!(self.phase, Phase::Failed(_) | Phase::Available)
+    }
+
+    /// A manual check's answer. A download under way or done is kept as is; otherwise it waits for the click.
+    pub fn checked(&mut self, found: Option<Found>) {
+        if matches!(self.phase, Phase::Downloading | Phase::Ready) {
+            return;
+        }
+        *self = match found {
+            Some(f) => State { phase: Phase::Available, found: Some(f) },
+            None => State { phase: Phase::Idle, found: None },
+        };
     }
 
     /// A look ended in an error. With an update already found, the click must hear why; without one, stay quiet.
@@ -96,6 +109,33 @@ mod tests {
         s.failed("offline".into());
         assert_eq!(s.install_answer(), Some(Err(AppError::Update("offline".into()))));
         assert!(s.needs_retry());
+    }
+
+    #[test]
+    fn a_manual_check_reports_without_downloading_and_install_starts_it() {
+        let mut s = State { phase: Phase::Idle, found: None };
+        s.checked(Some(found()));
+        assert_eq!(s.phase, Phase::Available);
+        assert_eq!(s.check_answer(), Some(Some(found())));
+        assert!(s.install_answer().is_none());
+        assert!(s.needs_retry());
+    }
+
+    #[test]
+    fn a_manual_check_keeps_a_running_or_finished_download() {
+        for phase in [Phase::Downloading, Phase::Ready] {
+            let mut s = State { phase: phase.clone(), found: Some(found()) };
+            s.checked(None);
+            assert_eq!(s, State { phase, found: Some(found()) });
+        }
+    }
+
+    #[test]
+    fn up_to_date_clears_a_stale_available_update() {
+        let mut s = State { phase: Phase::Available, found: Some(found()) };
+        s.checked(None);
+        assert_eq!(s, State { phase: Phase::Idle, found: None });
+        assert_eq!(s.install_answer(), Some(Err(AppError::NoUpdate)));
     }
 
     #[test]

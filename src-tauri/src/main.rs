@@ -501,6 +501,24 @@ async fn update_check(app: tauri::AppHandle) -> Option<updates::Found> {
     tauri::async_runtime::spawn_blocking(move || updates::check(&app)).await.ok().flatten()
 }
 
+/// Settings' "Check for updates": a fresh look that only reports (null or the update), or rejects with a plain message.
+#[tauri::command]
+async fn update_check_now(app: tauri::AppHandle) -> Result<Option<updates::Found>, AppError> {
+    tauri::async_runtime::spawn_blocking(move || updates::check_now(&app))
+        .await
+        .map_err(|e| AppError::Update(e.to_string()))?
+}
+
+/// `--check-for-updates`: Settings' path without a window. Checks, installs what it found, prints it (null if up to
+/// date), exits. Proves a release can find, download and install a newer one.
+fn check_and_install_now(app: &tauri::AppHandle) -> Result<Option<updates::Found>, AppError> {
+    let found = updates::check_now(app)?;
+    if found.is_some() {
+        updates::install(app)?;
+    }
+    Ok(found)
+}
+
 /// The pill's click: resolves once the update is installed (joins the background download, retries a failed one).
 #[tauri::command]
 async fn update_install(app: tauri::AppHandle) -> Result<(), AppError> {
@@ -540,7 +558,8 @@ fn main() {
     // CLI modes let `npm run smoke` prove the packaged app really works:
     // `--transcribe <file>` (bundled ffmpeg + ONNX Runtime), `--claude-test` (the user's Claude Code)
     // and `--auto-cut <file>` (both, through Magic's engine). `--token-usage`, `--debug-report` and
-    // `--claude-status` run what Settings and the Magic button run, for checking a release. `--build-id` lets
+    // `--claude-status` run what Settings and the Magic button run, for checking a release; `--check-for-updates` runs
+    // Settings' check and update with no window. `--build-id` lets
     // `npm run install-app` prove which frontend this binary embeds (see build.rs).
     let args: Vec<String> = std::env::args().collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
@@ -562,6 +581,7 @@ fn main() {
         [_, "--claude-status"] => print_and_exit(Ok::<_, AppError>(claude::status(claude::find(&claude::candidates())))),
         _ => {}
     }
+    let check_for_updates = args.len() == 2 && args[1] == "--check-for-updates";
 
     let reaped = jobs::reap::reap(&audio::bundled_ffmpeg());
     if !reaped.is_empty() {
@@ -569,6 +589,10 @@ fn main() {
     }
     preview::clear(&preview::dir());
     swap::clear(&swap::dir());
+    let mut context = tauri::generate_context!();
+    if check_for_updates {
+        context.config_mut().app.windows.clear();
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -577,17 +601,24 @@ fn main() {
         .manage(updates::Updates::default())
         .manage(export::Exports::default())
         .manage(usage::Tracker::at_home())
-        .setup(|app| {
-            updates::start(app.handle().clone());
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            if check_for_updates {
+                #[cfg(target_os = "macos")]
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory); // no Dock icon for a CLI run
+                std::thread::spawn(move || print_and_exit(check_and_install_now(&handle)));
+            } else {
+                updates::start(handle);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             claude_status, claude_setup, send_debug_report,claude_self_test, auto_cut, get_rules, save_rules, get_tighten, save_tighten, save_learning_log, save_learning_clip,
             add_video, remove_part, swap_audio, use_camera_audio, transcribe_part, waveform, proxy, preview, export_video, export_cancel, export_target, export_reveal,
             list_projects, new_project, open_project, save_project, close_project, set_locked, delete_project, confirm_delete, sweep_projects,
-            ui_log, update_check, update_install, update_restart, token_usage, token_usage_notes
+            ui_log, update_check, update_check_now, update_install, update_restart, token_usage, token_usage_notes
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Magic Cut")
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {
