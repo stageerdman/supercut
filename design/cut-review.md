@@ -2,6 +2,9 @@
 
 Author: Jony · 2026-11-23 · Status: **ready to build.** Feature: `f-cut-review-mode` (and `f-magic-cut-button`: Magic
 hides while reviewing).
+**Changed in four places by `design/review-timeline.md`** (2026-12-06), which wins where they differ: the timeline
+never pages in review; blocks are 2.5 s windows that touch, any number of cuts, 30 s cap; ⌫ with a selection cuts it
+and the cut joins the block; the block stands out (outline, the rest dimmed) instead of being selected.
 Plan: `updates/2026-11-23 CUT REVIEW MODE - OPEN/update v4.md` (v4: the bar, below), `update v2.md` (v1 and its build: `update v1.md`). Research:
 `research-cut-review.md` in the same folder.
 Builds on: `design/notes.md` (a No is a note), `design/magic-trace.md` (verdicts and learning), `design/timeline.md`
