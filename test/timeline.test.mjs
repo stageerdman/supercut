@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { keptSpans, skipTarget, firstKept, editedTime, editedLength, cutHere } from '../src/ui/playback.js';
-import { layout, fitPps, xAt, timeAt, anchoredScroll, bitFor, tickStep, tickLabel, zoomScaled, zoomFor, pinchFactor, wheelFactor, PINCH_GAIN, PAD, GAP, MAX_PPS } from '../src/ui/timeline-geometry.js';
+import { layout, fitPps, xAt, timeAt, anchoredScroll, bitFor, tickStep, tickLabel, zoomScaled, zoomFor, zoomOf, pinchFactor, wheelFactor, PINCH_GAIN, PAD, GAP, MAX_PPS } from '../src/ui/timeline-geometry.js';
 import { snap, snapTargets, SNAP_PT, HOLD_PT } from '../src/ui/snap.js';
 import { startEdgeDrag } from '../src/ui/edge-drag.js';
 import { cutLabel, cutHover, edgeText, cutView, MIN_W } from '../src/ui/cut-view.js';
@@ -120,6 +120,17 @@ test('zoomFor: the stretch fills 80 % of the view, clamped to fit and MAX_PPS; a
   assert.equal(zoomFor(1, 1000, fit), 1, 'past MAX_PPS: clamped');
   near(ppsAt(zoomFor(6, 1000, fit, 1), fit) * 6 + GAP, 800, 'across two parts the gap is in the width');
   assert.equal(zoomFor(6, 1000, MAX_PPS), 0, 'a fit at the max: nothing to zoom');
+});
+
+test('the deepest zoom is 600 pt/s (a frame is 20 pt), one level finer than before', () => {
+  const ppsAt = (z, fit) => fit * (MAX_PPS / fit) ** z;
+  assert.equal(MAX_PPS, 600);
+  assert.equal(zoomOf(600, 0.8), 1);
+  assert.equal(zoomOf(1200, 0.8), 1, 'never past it');
+  near(ppsAt(zoomFor(1, 1000, 0.8), 0.8), 600, 'a short stretch on a wide view reaches 600');
+  assert.ok(zoomOf(300, 0.8) < 1, '300 pt/s is no longer the deepest');
+  assert.ok(tickStep(600) * 600 >= 64, 'ruler ticks stay 64 pt apart');
+  assert.ok(tickStep(600) <= 0.2, 'and not too sparse');
 });
 
 test('play clock: glides between coarse readings, never steps back, takes seeks and part changes at once', async () => {

@@ -4,7 +4,7 @@ import { FRAME } from './bit.js';
 
 export const PAD = 16;
 export const GAP = 8;
-export const MAX_PPS = 300; // a frame is 10 pt: enough to drag one
+export const MAX_PPS = 600; // a frame is 20 pt: enough to drag one with ease (design/review-timeline.md § 6)
 const UNKNOWN = 60; // a part whose length isn't known yet is drawn as a minute
 
 /** [{ id, x, w, len }] for parts [{ id, duration }] at zoom pps. */
