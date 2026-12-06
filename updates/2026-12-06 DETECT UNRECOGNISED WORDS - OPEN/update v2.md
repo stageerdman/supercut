@@ -149,6 +149,12 @@ Tests: none new; `npm run test:ui` and `npm run test:rust` green.
   guess; Magic sends `heard`. Magic's tools: it lists strong spots via the tags and `check`; it cuts them only
   by dropping their line (a line cut spans its first to last word, so spots inside go; a spot at a line's end
   stays, per out-of-scope). Not built: the live eval case (needs real Claude). Next: Phase 3 (Jony).
+- 2026-12-06: Phases 3 and 4 built (Jony). Panel (`transcript.js`): faint `…` (80 % textSecondary: 60 % failed
+  4.5:1), strong dotted pill with the italic guess, names and hover lines as specified; click, ← →, ⌫ (word
+  rule), Return opens the field holding the guess, typing replaces it; cut spots struck. Strip (`strip-view.js`,
+  `timeline.js`): faint dotted block at 30 % from 3 pt, strong at 55 % (min 2 pt, `…` from 20 pt, italic guess
+  at word zoom when it fits); click, right-click, Tab in time order with pauses; obstacles for word labels; not
+  drawn when all under a cut. No "dismiss": by design a spot just stays and costs nothing. Open: Q1 window check.
 
 ## Decisions
 - **Two strengths, one detector.** Faint = 0.3–0.8 s without a guess, shown as punctuation; strong = ≥ 0.8 s or a
