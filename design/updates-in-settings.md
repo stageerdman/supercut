@@ -43,8 +43,8 @@ Updates. Same `section({ title, aside, hint, body })` component; no new componen
   row). Same shape as Help's "Send debug report" row, so the panel reads as one family.
 - Button: the standard secondary button (`raised`, `text`, 28 pt tall, radius 6, padding 0 × 12). **Never accent**:
   it's not the panel's main action, and accent stays for Magic, the playhead and cuts.
-- **One button, its label changes with the state.** No second button ever appears. Its width follows the label (no
-  jumping layout below it; the row is fixed at 28 pt).
+- **One button, its label changes with the state.** No second button ever appears. It has a minimum width of 136 pt,
+  so short labels don't shrink it and the row doesn't jump (the row is fixed at 28 pt).
 
 ## Flow
 Usual: open gear → read `Version 0.1.16` → done (no click).
@@ -103,7 +103,8 @@ Copy rules:
 - The section is labelled by its title (`aria-labelledby="updates-title"`); the hint is its description.
 - Tab order: rules box → usage list (if it scrolls) → Send debug report → **Check for updates**.
 - Contrast: all text is `text` / `textSecondary` on `surface`, already checked in `design/visual-system.md`. Tap
-  target 28 pt tall, ≥ 120 pt wide for every label.
+  target 28 pt tall. The button has `min-width: 136pt`, so every label fits and the button keeps its width as the
+  label changes (Check for updates → Checking… → Updating…).
 
 ## Built in (proposal for Frontend and Rust)
 **One updater, two views.** Pull the state machine out of `createUpdatePill` into `src/ui/updater.js`:
@@ -121,9 +122,10 @@ Copy rules:
 
 **Rust contract (one new command):**
 - `update_check_now` → `null | { version, notes, date }`, or **rejects with a plain message** (unlike `update_check`,
-  which stays silent for the launch check). It runs a fresh look unless one is running or an update is already
-  downloading / ready, in which case it answers with that update. A found update starts the same background download
-  path as the launch check, so `update_install` joins it.
+  which stays silent for the launch check). It **only reports**: it never starts a download, so a found update
+  waits for the person's click (state 4). Only `update_install` (the **Update to 0.2.0** button) starts the download.
+  If a look is already running it waits for that answer instead of starting a second one. If an update is already
+  downloading or ready, it returns that update, and the section shows state 5 or 6 from the shared updater state.
 - `update_install`, `update_restart`, `update://progress`: unchanged.
 
 ## Assumptions
