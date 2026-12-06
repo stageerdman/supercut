@@ -120,6 +120,8 @@ Tests: none new; `npm run test:ui` and `npm run test:rust` green.
 - **Not checked in the window** (agents can't see the screen). Also check by hand that the native menu pops up:
   Tauri's `core:default` permission must allow `menu` popup; if nothing appears on right-click, that's the cause.
 - Not built: Phase 1–2 (speech runs, unheard pills and blocks), Phase 5 (hear again), Phase 7.
+- 2026-12-06: Phase 2 moves to `updates/2026-12-06 DETECT UNRECOGNISED WORDS - OPEN/update v2.md` (Phases 3–4,
+  with two strengths). Phase 5 is dropped there: a second listen during transcription replaces it.
 
 ## Decisions
 - **Unheard speech is derived, not stored**: speech runs minus words, recomputed when words change (like pauses).

@@ -31,5 +31,6 @@ recommend one, and check how Magic (the AI tools) can see these spots. Lead/rese
   (`unheard.js`) as the detector, add a "strong" level (≥ 0.8 s or confirmed by context re-hear), re-hear with ±2 s
   context instead of alone, and show strong spots to Magic as an `[unheard …]` tag. C rejected, D optional.
   Building that is the next update (not part of this research item).
+- 2026-12-06: superseded by `update v2.md` (design, build roadmap, backend contract).
 - Spike scripts: `run.js` (transcribe → out/), `analyze.js` + `classify.js` (real audio precision),
   `sim.js` / `simall.js` / `sumsim.js` (mumble simulation recall). `npm install` + nemo128.onnx in `spike/models/`.

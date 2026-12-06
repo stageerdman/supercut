@@ -61,6 +61,16 @@ A10 still holds for *fixing text*; it doesn't hold for *dealing with unheard spe
 - Two jobs, in this order: **cut** the speech the transcript didn't write down (ums, false starts), then, rarely,
   **write** a missed word that matters ("not"). Silence and unheard speech must never look alike: cutting "a pause"
   that was really a sentence is the worst outcome. Spec: `design/missed-words.md`.
+- (2026-12-06, measured by Elon on 5 real recordings) Short unheard spots are often not speech; long ones mostly are.
+  Conversations give 6–7 short spots a minute, a clean monologue almost none. So: short = a faint mark, long or
+  re-heard = a pill with a guess, and the ones that matter reach the user as Magic notes, not a counter.
+  Spec: `design/unrecognised-words.md`.
+
+| # | Assumption | Quick check |
+|---|---|---|
+| A50 | A faint `…` at 6–7 a minute doesn't hurt reading the transcript | Read a minute of a conversation in the window |
+| A51 | A guess shown in the pill lets people decide without listening, and Return-to-accept is trusted | Tally guesses right / wrong and Returns on guesses |
+| A52 | Magic's notes are enough to find the unheard phrases that matter; nobody asks for a "next unheard" key | Ask after a Magic run on a conversation |
 
 ## Notes (2026-11-22, reasoned)
 - The job: **"Remember this spot so I can deal with it later, and don't let me forget."** A note is a to-do pinned

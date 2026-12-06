@@ -1,6 +1,9 @@
 # Missed and misheard words: see them, cut them, write them
 
 Author: Jony · 2026-11-22 · Status: ready to build. Plan: `updates/2026-11-22 MISSED WORDS - OPEN/update v1.md`.
+**Changed 2026-12-06 by `design/unrecognised-words.md`:** two strengths (faint `…` mark / strong pill), a guess from a
+second listen during transcription replaces "Hearing it again", and Magic sees strong spots. Read that file for those
+parts.
 Research: `updates/2026-11-22 MANUAL EDITING - OPEN/research-missed-words.md` (Columbo) and
 `updates/2026-11-22 AUDIO PAUSES - OPEN/update v1.md` (Elon: speech runs from Silero VAD).
 Builds on `design/edit-model.md`, `design/transcript-editing.md`, `design/timeline-strip.md`,
