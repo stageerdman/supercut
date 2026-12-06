@@ -425,7 +425,7 @@ export function createTranscript(box, panel, o) {
     }
     if (act === 'fix') return fix(null);
     if (act === 'type') return fix(e.key);
-    const dir = act.endsWith('Prev') ? -1 : 1;
+    const dir = act === 'prev' || act === 'extendPrev' ? -1 : 1;
     if (!cursor) {
       const start = lit ?? parts[0].spans[0] ?? parts[0].marks[0]?.span;
       if (start?.dataset.u != null) chooseMark(+start.dataset.id, +start.dataset.u);
