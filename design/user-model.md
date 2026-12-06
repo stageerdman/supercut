@@ -142,6 +142,12 @@ What they asked for after trying it (the "why" after each is my reading, a guess
 |---|---|---|
 | A39 | A toolbar pill is noticed within a session or two, without a dialog | Log time from "available" to the first click |
 | A40 | Most people restart soon after the download rather than waiting for the next launch | Log the gap between ready and restart |
+| A47 | People who open Updates in Settings mostly find "up to date" (the launch check already did the work) | Log manual-check results |
+| A48 | The gear is where people look for "check for updates", not the app menu | Watch where the first 3 people go when told |
+| A49 | 3 lines of notes are enough; nobody wants a full changelog in the app | Count "what changed?" requests after a release |
+
+- 2026-12-06: a second, deliberate way in: **Updates** in Settings shows the installed version and checks on demand
+  ("which version am I on?", "0.2 is out, get it"). Same updater state as the pill. Spec: `design/updates-in-settings.md`.
 
 ## Exporting (2026-11-25, reasoned)
 - The job: **"Get the finished video into a file I can post, at full quality, and find it."** Once or twice per video,

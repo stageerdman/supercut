@@ -10,7 +10,8 @@ finish, and both at the moment they choose.
   (`banner.js`), so an update there would read as "something's wrong".
 - **No "Later" or ✕.** A quiet pill doesn't need dismissing. Ignoring it *is* "later".
 - **No "Skip this version", no settings, no "check for updates" menu.** Nobody on the straight line asks for them
-  (user model: "Ignore: settings").
+  (user model: "Ignore: settings"). *2026-12-06: the user asked for a Check for updates in Settings; it shares this
+  pill's state, see `design/updates-in-settings.md`.*
 - **No confirm before downloading.** The click is the confirm. The download runs in the background, and editing goes on.
 - **No release-notes panel.** The short notes ride along in the pill (one line, cut off with …). The full text is in the tooltip.
 - **No forced restart.** The update is installed on disk, so the next normal launch is the new version anyway. Restart

@@ -4,6 +4,7 @@ Author: Jony · 2026-11-26 · Status: **built** (2026-11-26). Feature: Token usa
 Checked against `design/user-model.md` ("Ignore: settings"; goal 6 rules; the new "Checking and getting help" job).
 Parts: `design/rules.md` (built), `design/usage.md`, `design/debug-report.md`. Claude setup is **not** here:
 it lives where the need appears, on Magic (`design/claude-setup.md`).
+2026-12-06: a fourth section, **Updates** (installed version + Check for updates), goes last: `design/updates-in-settings.md`.
 
 ## User goal
 Open the gear for one thing (a rule, a number, a report), do it, leave. Rules stay the reason most people come.
