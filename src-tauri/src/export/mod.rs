@@ -179,4 +179,6 @@ fn join(job: &Job, work: &Path, shape: Shape, segments: &[PathBuf], stopped: &dy
 }
 
 #[cfg(test)]
+mod bench;
+#[cfg(test)]
 mod tests;

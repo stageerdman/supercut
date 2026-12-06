@@ -16,5 +16,7 @@ src-tauri/binaries/
 src-tauri/gen/
 # Clips, transcripts and cuts of the user's private recordings (npm run real-videos).
 updates/**/real-out/
+# Export benchmark media and outputs (npm run bench:export).
+/.bench/
 # Energy measurement test media (large, generated).
 updates/**/measure/media/

@@ -13,6 +13,7 @@
     "test:rust": "npm run prepare-bins && cargo test --manifest-path src-tauri/Cargo.toml",
     "test": "npm run test:ui && npm run test:rust -- -- --nocapture",
     "eval": "npm run prepare-bins && cargo test --manifest-path src-tauri/Cargo.toml eval_live -- --ignored --nocapture",
+    "bench:export": "npm run prepare-bins && cargo test --release --manifest-path src-tauri/Cargo.toml export_bench_live -- --ignored --nocapture",
     "real-videos": "npm run prepare-bins && cargo test --manifest-path src-tauri/Cargo.toml real_videos_live -- --ignored --nocapture",
     "eval:baseline":"EVAL_SAVE_BASELINE=1 EVAL_RUNS=2 npm run eval",
     "build":"npm run prepare-bins && tauri build --bundles app",
