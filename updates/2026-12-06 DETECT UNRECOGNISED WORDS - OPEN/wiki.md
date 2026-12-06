@@ -80,3 +80,7 @@ out", but Magic has no evidence to do it.
 - Shipped in **0.1.19** (`npm run release -- 0.1.19`), live at https://magiccut.erdman.xyz; DMG in
   `dist/MagicCut_0.1.19.dmg`. `check-shared-dmg.js 0.1.19 --older dist/older/MagicCut_0.1.18.dmg` (in the CHECK FOR
   UPDATES update) proves the live 0.1.18 build finds 0.1.19 through Settings' check and installs it.
+- Shipped the v3 mark in **0.1.20** (`npm run release -- 0.1.20`): one "missed" capsule in the transcript and one
+  outlined block on the strip; click plays. DMG in `dist/MagicCut_0.1.20.dmg`. The site keeps only the newest DMG, so
+  the 0.1.19 DMG was rebuilt from its release commit (5863272, `npm run dmg`) for
+  `check-shared-dmg.js 0.1.20 --older …/MagicCut_0.1.19.dmg`: PASS, 0.1.19 finds 0.1.20 and installs it.

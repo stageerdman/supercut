@@ -86,6 +86,9 @@ Tests: the full suites above; the update-feed check passes.
 - 2026-12-06: v3 written (Columbo). Phase 1 done: `design/unrecognised-words-research.md`, filed in Reports.
   Decision: no guess on the mark. Handoff to Jony: the two activities above. Next: Phase 2 (Jony, Eraser),
   in parallel with Phases 3–5 prepared by Rauno against the approved spec.
+- 2026-12-06: Phases 3–5 done (Rauno). Transcript capsule (f174d96), strip block (01c9549), old '…'/pill/dotted
+  marks and their tests removed; 565 UI + 327 Rust tests green. Start installs and opens 0.1.20. Released **0.1.20**,
+  live; update-feed check PASS (0.1.19 finds and installs 0.1.20). Open: R1–R4.
 
 ## Decisions
 - **One mark, one meaning, everywhere**: transcript and timeline look alike.
