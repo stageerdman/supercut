@@ -324,3 +324,47 @@ test('outcomes after ⌫ read restored, so the trace learns it too', () => {
   s.session.putBack();
   assert.equal(outcomes(s.trace().runs[0], s.history.edit.cuts, [1])[0].kind, 'restored');
 });
+
+// ── ⌫ on a selection during review (design/review-timeline.md): the new cut joins the block, or its own ──
+const cutHere = (s, at, to) =>
+  s.history.push({ ...s.history.edit, cuts: normalize([...s.history.edit.cuts, { part: 1, s: at, e: to, by: 'you' }], L) }, 'Cut');
+
+test('a cut made 1 s from the current block joins it: same stop, the count grows', () => {
+  const s = setup();
+  s.session.start();
+  s.session.move(1); // on 20
+  cutHere(s, 22, 22.5);
+  s.session.edited();
+  assert.equal(s.session.at, 1);
+  assert.match(s.session.view().count, /2–3 of 4/);
+  assert.equal(s.session.view().cuts.length, 2, 'both stand out');
+});
+
+test('a cut made 20 s away is its own later block, in every set', () => {
+  for (const only of ['all', 'magic', 'unapproved']) {
+    const s = setup();
+    s.session.start();
+    s.session.choose(only);
+    s.session.move(1); // on 20
+    cutHere(s, 45, 46);
+    s.session.edited();
+    assert.equal(s.session.at, 1, only);
+    assert.equal(s.session.stops().length, 4, only);
+    assert.equal(s.session.stops()[3].items[0].s, 45, only);
+  }
+});
+
+test('the current block stays current when an edit regroups the blocks before it', () => {
+  const s = setup();
+  s.session.start();
+  s.session.move(1); s.session.move(1); // on 30
+  cutHere(s, 15, 16); // 10, 15 and 20 now one block
+  s.session.edited();
+  assert.equal(s.session.stops().length, 2);
+  assert.equal(s.session.at, 1);
+  assert.equal(s.session.stops()[1].items[0].s, 30);
+  cutHere(s, 2, 3); // a new block in front
+  s.session.edited();
+  assert.equal(s.session.at, 2);
+  assert.equal(s.session.stops()[2].items[0].s, 30);
+});

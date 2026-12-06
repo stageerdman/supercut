@@ -63,7 +63,7 @@ Each phase ends with its tests green (`npm test`) and one focused commit.
 ## Status
 - [x] Spec: `design/review-timeline.md` (Jony, 2026-12-06)
 - [x] Roadmap: this file
-- [x] Phase 1 · [x] Phase 2 · [x] Phase 3 · [x] Phase 4 · [ ] Phase 5 · [ ] Phase 6
+- [x] Phase 1 · [x] Phase 2 · [x] Phase 3 · [x] Phase 4 · [x] Phase 5 · [ ] Phase 6
 
 ## Decisions
 - No custom "fixed timeline" mode: the user asked for none. The fix is to stop paging in review and frame each block

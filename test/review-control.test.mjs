@@ -2,7 +2,7 @@
 // line and edits mid-review, over the real session, history and trace with fake views. design/cut-review.md, "Keys".
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withMagic } from '../src/ui/cuts.js';
+import { withMagic, normalize } from '../src/ui/cuts.js';
 import { emptyTrace, newRun, withRun } from '../src/ui/trace.js';
 import { createHistory } from '../src/ui/history.js';
 import { emptyEdit, notesOf } from '../src/ui/edit.js';
@@ -237,4 +237,20 @@ test('the toolbar: Review cuts is the primary after a Magic run until all is che
   assert.equal(reviewButton({ stops: 3, checked: 0, total: 3, magic: true }, { busy: true }).visible, false);
   assert.deepEqual(reviewButton({ stops: 3, checked: 0, total: 3, magic: true }, { on: true }), { visible: true, label: 'Stop review', primary: false });
   assert.deepEqual(reviewButton({ stops: 3, checked: 3, total: 3, magic: true }, { on: true, end: true }), { visible: true, label: 'Stop review', primary: true });
+});
+
+test('⌫ with something selected is the app’s cut (the block grows); with nothing selected it puts the block back', () => {
+  const r = rig();
+  assert.equal(reviewKey({ key: 'Backspace' }, { hasSelection: true }), null);
+  assert.equal(reviewKey({ key: 'Delete' }, { hasSelection: false }), 'putBack');
+  r.control.start();
+  r.timeline.selection = { part: 1, s: 12, e: 12.5, words: true };
+  assert.equal(r.key('Backspace'), false, 'the app cuts the selection');
+  r.history.push({ ...r.history.edit, cuts: normalize([...r.history.edit.cuts, { part: 1, s: 12, e: 12.5, by: 'you' }], { 1: 60 }) }, 'Cut');
+  r.control.changed();
+  assert.equal(r.session.at, 0, 'the same block, grown');
+  assert.equal(r.log.bar.at(-1).cuts.length, 2);
+  r.timeline.selection = null;
+  assert.equal(r.key('Backspace'), true);
+  assert.equal(r.session.at, 1, 'put back: on to the next block');
 });

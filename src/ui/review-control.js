@@ -6,10 +6,11 @@ const EPS = 1e-6;
 
 /**
  * Pure: what a key does while review is on, or null (the app's own meaning). Review keys win even with words
- * selected; only a text field takes them (the caller doesn't ask then). No key leaves review: Esc keeps its app
+ * selected, except ⌫: with a selection it cuts it, as everywhere (design/review-timeline.md); with none it puts the
+ * block back. Only a text field takes them (the caller doesn't ask then). No key leaves review: Esc keeps its app
  * meaning, R plays the clip.
  */
-export function reviewKey(e) {
+export function reviewKey(e, { hasSelection = false } = {}) {
   const k = e.key;
   if (e.metaKey && !e.shiftKey && !e.altKey && k.toLowerCase() === 'z') return 'undo';
   if (e.metaKey || e.ctrlKey || e.altKey) return null;
@@ -20,7 +21,7 @@ export function reviewKey(e) {
   // ← → are the bar's ‹ ›; Shift-← → keep growing a selection.
   if (k === 'ArrowRight') return e.shiftKey ? null : 'down';
   if (k === 'ArrowLeft') return e.shiftKey ? null : 'up';
-  if (k === 'Backspace' || k === 'Delete') return 'putBack';
+  if (k === 'Backspace' || k === 'Delete') return hasSelection ? null : 'putBack';
   switch (k.toLowerCase()) {
     case 'y': return 'yes';
     case 'r': return 'replay';
@@ -121,7 +122,7 @@ export function createReviewControl(o) {
     /** A keydown while review is on. True when review took it (the caller prevents the default). */
     key(e) {
       if (!s.on) return false;
-      const a = reviewKey(e);
+      const a = reviewKey(e, { hasSelection: !!o.timeline.selection });
       if (!a) return false;
       const r = actions[a]();
       paint(NEW_STOP.has(a) || r === 'back');
@@ -160,7 +161,10 @@ export function createReviewControl(o) {
     changed() {
       o.timeline.reviewing = s.on;
       if (!s.on) return o.paint();
+      s.edited(); // the block stays current; a cut made close by joins it
+      shownAt = s.at;
       o.bar.paint(s.view());
+      o.timeline.paintCuts?.(); // the block's cuts, grown or shrunk, stand out
       replayed();
       o.paint();
     },

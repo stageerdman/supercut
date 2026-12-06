@@ -30,11 +30,17 @@ export function createReviewSession(deps) {
   let only = 'all'; // the which-cuts choice
   let taken = null; // the keys "Not approved yet" took when chosen
   let last = null; // the last verdict, for ⌘Z: { key, before: { magic, own, kept }, editAfter, edited }
+  let held = null; // the current stop's first cut: the block stays current when an edit regroups the stops
+  let before = new Set(); // the cut keys when review started: any other cut was made during review (it joins every set)
 
   const run = () => deps.trace().runs.at(-1);
   const verdicts = () => ({ ...(runId != null && run()?.verdicts), ...own });
   const everyCut = () => reviewCuts(deps.trace(), deps.edit().cuts, deps.parts(), kept);
-  const items = () => inSet(everyCut(), only, verdicts(), taken);
+  const items = () => {
+    const all = everyCut();
+    const set = new Set(inSet(all, only, verdicts(), taken).map((i) => i.key));
+    return all.filter((i) => set.has(i.key) || !before.has(i.key)); // cuts made during review: in every set
+  };
   const list = () => stops(items(), deps.parts(), deps.edit().cuts);
   const stopAt = (i) => list()[i];
   const keyOf = (stop) => stop.items[0].key;
@@ -44,6 +50,7 @@ export function createReviewSession(deps) {
   function go(i) {
     const stop = stopAt(i);
     at = stop ? i : -1;
+    held = stop ? keyOf(stop) : null;
     if (stop) deps.play.play(windowOf(stop));
     else deps.play.stop();
     const next = stop && stopAt(i + 1);
@@ -63,6 +70,7 @@ export function createReviewSession(deps) {
       only = 'all';
       taken = null;
       kept = [];
+      before = new Set(everyCut().map((i) => i.key));
       const runNow = run();
       runId = runNow && everyCut().some((i) => i.by === 'magic') ? runNow.id : null;
       const i = openingStop(list(), verdicts());
@@ -83,6 +91,18 @@ export function createReviewSession(deps) {
       kept = [];
       if (quiet) return;
       deps.say(toFix ? `${plural(toFix, 'cut')} to fix · ⌥→ for the first` : `${checked} of ${total} checked · R to go on`);
+    },
+
+    /**
+     * After an edit outside review's own keys (⌫ on a selection, an undo): the current block stays current, wherever
+     * the regroup put it (a new cut close by joins it). Its cut gone: the stop now at its place. Never plays.
+     */
+    edited() {
+      if (!on || at < 0) return;
+      const n = list().length;
+      const i = held == null ? -1 : indexOf(held);
+      at = i >= 0 ? i : Math.min(at, n - 1);
+      held = at >= 0 ? keyOf(stopAt(at)) : null;
     },
 
     /** True when Magic ran again (or its run is no longer the one reviewed). */
