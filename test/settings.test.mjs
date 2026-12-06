@@ -175,10 +175,11 @@ test('settings: every command the sections call is registered in Rust', async ()
   const root = new URL('../', import.meta.url);
   const handlers = (await readFile(new URL('src-tauri/src/main.rs', root), 'utf8')).match(/generate_handler!\[([^\]]*)\]/)[1];
   const used = [];
-  for (const f of ['usage.js', 'debug-report.js', 'claude-setup.js', 'tighten.js']) {
+  for (const f of ['usage.js', 'debug-report.js', 'claude-setup.js', 'tighten.js', 'updater.js']) {
     used.push(...[...(await readFile(new URL(`src/ui/${f}`, root), 'utf8')).matchAll(/invoke\('(\w+)'/g)].map((m) => m[1]));
   }
-  assert.deepEqual([...new Set(used)].sort(), ['claude_setup', 'claude_status', 'get_tighten', 'save_tighten', 'send_debug_report', 'token_usage']);
+  assert.deepEqual([...new Set(used)].sort(), ['claude_setup', 'claude_status', 'get_tighten', 'save_tighten', 'send_debug_report', 'token_usage',
+    'update_check', 'update_check_now', 'update_install', 'update_restart']);
   for (const cmd of used) assert.match(handlers, new RegExp(`\\b${cmd}\\b`), cmd);
 });
 

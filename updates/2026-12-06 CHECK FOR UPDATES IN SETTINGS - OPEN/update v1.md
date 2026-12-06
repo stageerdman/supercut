@@ -39,7 +39,8 @@ the toolbar pill and the section share one state, so a download started in eithe
 ## Status
 - [x] Phase 1 — `check_now` + `Phase::Available` + `update_check_now` + `--check-for-updates`; 3 new state tests.
 - [x] Phase 2 — `src/ui/updater.js` (shared state, `checkNow`, `settings(open)`, `error`, `lastCheck`); pill is a view; 4 new tests.
-- [ ] Phase 3
+- [x] Phase 3 — `src/ui/updates-section.js` (pure `updatesSectionView`, states 1–10; `mountUpdates`), last in the gear
+  panel; `downloadProgress` shared with the pill; 9 new tests (test/updates-section.test.mjs).
 - [ ] Phase 4
 
 ## Decisions

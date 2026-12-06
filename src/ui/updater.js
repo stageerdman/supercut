@@ -13,6 +13,14 @@ const MIN_CHECKING_MS = 600; // a 50 ms flash of "Checking…" looks like nothin
 
 const sleepFor = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Pure: a download's progress for any view. pct 0–1 when the size is known (else null); amount '42 %', '12 MB' or ''.
+ * @param {{downloaded?: number, total?: number|null}} s */
+export function downloadProgress(s) {
+  const pct = s.total ? Math.min(1, (s.downloaded || 0) / s.total) : null;
+  const amount = pct != null ? `${Math.round(pct * 100)} %` : s.downloaded ? `${Math.round(s.downloaded / 1e6)} MB` : '';
+  return { pct, amount };
+}
+
 /**
  * @param {{invoke: Function, listen: Function, storage?: Storage, beforeRestart?: () => Promise<any>,
  *          onError?: (message: string, retry: () => void) => void, sleep?: (ms: number) => Promise<void>}} o

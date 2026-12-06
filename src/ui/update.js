@@ -1,6 +1,7 @@
 // The "Update available" pill in the toolbar (design/update-prompt.md). Hidden unless there is a new version; one
 // click downloads it in the background, the next saves and restarts. Never a dialog, never in the way.
 // Paints the shared updater state (updater.js). Tested in test/update.test.mjs.
+import { downloadProgress } from './updater.js';
 
 /** Pure: what the pill shows for a state. null = hidden (also while Settings checks).
  * @param {{phase: string, update?: {version:string, notes:string}, downloaded?: number, total?: number|null}} s
@@ -14,8 +15,7 @@ export function updateView(s) {
       return { glyph: '↓', label: `Update to ${u.version}`, notes, pct: null, busy: false,
         title: notes ? `Magic Cut ${u.version}: ${u.notes.trim()}` : `Download Magic Cut ${u.version}` };
     case 'downloading': {
-      const pct = s.total ? Math.min(1, (s.downloaded || 0) / s.total) : null;
-      const amount = pct != null ? `${Math.round(pct * 100)} %` : s.downloaded ? `${Math.round(s.downloaded / 1e6)} MB` : '';
+      const { pct, amount } = downloadProgress(s);
       return { glyph: '', label: `Updating…${amount ? ` ${amount}` : ''}`, notes: '', pct, busy: true,
         title: `Downloading Magic Cut ${u.version}. Keep working.` };
     }

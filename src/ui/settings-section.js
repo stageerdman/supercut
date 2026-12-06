@@ -14,7 +14,8 @@ export function section({ title, aside = '', hint = '', body = null, id = '' }) 
   const head = el('div', 'flex items-baseline justify-between gap-3');
   const h = el('h3', 'font-semibold', title);
   if (id) h.id = `${id}-title`;
-  const asideNode = el('span', 'shrink-0 tabular-nums text-text-secondary');
+  // selectable: an aside is a value people copy to us (a version, a count)
+  const asideNode = el('span', 'shrink-0 tabular-nums text-text-secondary select-text');
   const hintNode = el('p', 'text-text-secondary');
   if (id) hintNode.id = `${id}-hint`;
   head.append(h, asideNode);

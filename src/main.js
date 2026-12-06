@@ -43,6 +43,7 @@ import { reopenedText } from './ui/home.js';
 import { toDoc, fromDoc, lengthOfEdit, coverOf } from './ui/project-doc.js';
 import { createUpdatePill } from './ui/update.js';
 import { createUpdater } from './ui/updater.js';
+import { mountUpdates } from './ui/updates-section.js';
 import { createExport, exportSpans } from './ui/export.js';
 import { runner } from './ai.js';
 
@@ -345,16 +346,25 @@ async function leaveProject() {
 getCurrentWindow().onCloseRequested(leaveProject);
 
 // Your rules (gear, ⌘,). Pressing Magic Cut closes the panel and saves first, so a rule typed a second ago is used.
-// Below the rules, the panel stacks Tighten pauses, Usage and Help (design/settings.md); each fills in when the
-// panel opens.
+// Below the rules, the panel stacks Tighten pauses, Usage, Help and Updates (design/settings.md); each fills in when
+// the panel opens.
+// One updater, two views: the toolbar pill and the Updates section (design/updates-in-settings.md).
+const updater = createUpdater({
+  invoke, listen,
+  storage: window.sessionStorage,
+  beforeRestart: async () => { if (project) { await leaveProject(); await invoke('close_project').catch(() => {}); } },
+  onError: (message, retry) => showBanner(message, { label: 'Try again', run: () => { hideBanner(); retry(); } }),
+});
 const tighten = mountTighten(invoke);
 const usage = mountUsage(invoke);
 const help = mountDebugReport(invoke);
-$('rules-panel').append(tighten.node, usage.node, help.node);
+const updates = mountUpdates(updater);
+window.__TAURI__.app.getVersion().then(updates.setVersion, (e) => console.error('app version', e));
+$('rules-panel').append(tighten.node, usage.node, help.node, updates.node);
 const rules = mountRules({ gear: $('rules-gear'), panel: $('rules-panel'), box: $('rules-box') }, createRulesStore(invoke), {
   onError: showBanner,
-  onOpen: () => { tighten.refresh(); usage.refresh(); },
-  onClose: () => help.reset(),
+  onOpen: () => { tighten.refresh(); usage.refresh(); updater.settings(true); },
+  onClose: () => { help.reset(); updater.settings(false); },
 });
 const pressMagic = () => rules.close().then((saved) => saved && magic.press());
 $('magic').onclick = pressMagic;
@@ -1033,12 +1043,6 @@ function renderTime() {
 }
 
 // Update available (design/update-prompt.md): one quiet check per launch, 3 s after Home, so it never competes with it.
-const updater = createUpdater({
-  invoke, listen,
-  storage: window.sessionStorage,
-  beforeRestart: async () => { if (project) { await leaveProject(); await invoke('close_project').catch(() => {}); } },
-  onError: (message, retry) => showBanner(message, { label: 'Try again', run: () => { hideBanner(); retry(); } }),
-});
 createUpdatePill(
   { button: $('update'), glyph: $('update-glyph'), label: $('update-label'), notes: $('update-notes'), track: $('update-track'), bar: $('update-bar') },
   updater,

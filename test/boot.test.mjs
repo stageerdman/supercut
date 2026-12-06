@@ -45,6 +45,7 @@ Object.assign(globalThis, {
       convertFileSrc: (p) => `asset://${p}`,
     },
     event: { listen: async () => noop },
+    app: { getVersion: async () => '0.1.16' },
     webview: { getCurrentWebview: () => ({ onDragDropEvent: async () => noop }) },
     window: { getCurrentWindow: () => ({ onCloseRequested: async () => noop, setTitle: async () => {}, close: async () => {}, destroy: async () => {} }) },
     dialog: { open: async () => null, ask: async () => false },
