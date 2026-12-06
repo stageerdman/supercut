@@ -9,7 +9,7 @@ import { cutAt, cutsOf, isCut } from './cuts.js';
 import { wordsIn, wordSelection } from './selection.js';
 import { openFixField } from './fix-field.js';
 import { writeTarget, writeWords } from './fix.js';
-import { unheard } from './unheard.js';
+import { unheard, spots } from './unheard.js';
 import { createFollow, followTarget } from './follow.js';
 import { blocksOf } from './blocks.js';
 import { findMatches, firstFrom, stepMatch } from './search.js';
@@ -37,6 +37,63 @@ export function wordClass({ cut, lit, selected, match = 0 }) {
     lit ? 'text-accent' : cut && 'text-text-secondary',
     cut && `line-through decoration-2 ${cut.by === 'magic' ? 'decoration-accent' : 'decoration-text-secondary'}`,
   ].filter(Boolean).join(' ');
+}
+
+/**
+ * Pure: an unheard spot's classes (design/unrecognised-words.md § Look). Faint: a quiet `…` like punctuation, with a
+ * 24 px hit area. Strong: the dotted pill; a guess in it is italic. Selected, lit and cut read as on words.
+ * Faint is 80 % textSecondary: 60 % fails 4.5:1 on surface (tested in test/transcript.test.mjs).
+ */
+export function markClass({ strong, guess, cut, lit, selected }) {
+  return [
+    strong
+      ? `inline-flex h-[18px] items-center rounded-[9px] border border-dotted px-1.5 text-[11px] align-middle contrast-more:border-solid contrast-more:border-[1.5px] ${lit ? 'border-accent' : 'border-text-secondary/60'}`
+      : 'inline-block min-w-[24px] min-h-[18px] text-center rounded',
+    'cursor-pointer',
+    guess && strong && 'italic',
+    lit ? 'text-accent' : strong ? 'text-text-secondary' : 'text-text-secondary/80 contrast-more:text-text-secondary',
+    selected ? 'bg-accent/20' : 'hover:bg-raised',
+    cut && `line-through decoration-2 ${cut.by === 'magic' ? 'decoration-accent' : 'decoration-text-secondary'}`,
+  ].filter(Boolean).join(' ');
+}
+
+const GUESS_CHARS = 24;
+const secs = (spot) => (spot.e - spot.s).toFixed(1);
+
+/** Pure: what a spot shows. Strong with a guess: the guess (cut to 24 characters); else `…`. */
+export const markText = (spot) =>
+  spot.strong && spot.guess ? (spot.guess.length > GUESS_CHARS ? `${spot.guess.slice(0, GUESS_CHARS).trimEnd()}…` : spot.guess) : '…';
+
+/** Pure: a spot's hover text. */
+export function markTitle(spot, cut) {
+  const base = spot.guess
+    ? `Unheard speech · ${secs(spot)} s · Probably “${spot.guess}” · Return writes it in, Backspace cuts it`
+    : `Unheard speech · ${secs(spot)} s · Type what was said, or Backspace to cut it`;
+  return cut ? `${cut.by === 'magic' ? `Magic Cut: ${cut.reason}` : 'Cut'} · Unheard speech · ${secs(spot)} s · Backspace brings it back` : base;
+}
+
+/** Pure: a spot's spoken name. "Unheard speech, 1.4 seconds, at 4:12, probably “ale to”. Return writes it in, …" */
+export function markLabel(spot, cut) {
+  const at = `${secs(spot)} seconds, at ${clock(spot.s)}`;
+  const name = spot.strong
+    ? `Unheard speech, ${at}${spot.guess ? `, probably “${spot.guess}”` : ''}. Return writes it in, Backspace cuts it.`
+    : `Possibly unheard speech, ${at}.`;
+  return cut ? `${name} Cut. Backspace restores.` : name;
+}
+
+/**
+ * Pure: where each spot sits among the words: [{ before: k }] (before word k) or [{ after: k }] (at the end of word
+ * k's block: the spot ends a block and is nearer its last word than the next block's first) or [{}] (no words after
+ * it, or none at all: at the end). Tested in test/transcript.test.mjs.
+ */
+export function markPlaces(list, words, lastOfBlock) {
+  return list.map((spot) => {
+    const k = words.findIndex((w) => w.s >= spot.e - 1e-6);
+    if (k < 0) return words.length ? { after: words.length - 1 } : {};
+    const prev = words[k - 1];
+    if (prev && lastOfBlock.has(k - 1) && spot.s - prev.e <= words[k].s - spot.e) return { after: k - 1 };
+    return { before: k };
+  });
 }
 
 /**
@@ -121,7 +178,12 @@ export function createTranscript(box, panel, o) {
   box.tabIndex = 0;
 
   const partOf = (id) => parts.find((p) => p.id === id);
-  const look = (span) => { span.className = wordClass(span.state); };
+  const look = (span) => { span.className = span.dataset.u != null ? markClass(span.state) : wordClass(span.state); };
+  /** The span under the cursor: a word's or a spot's. */
+  const cursorSpan = () => {
+    const p = cursor && partOf(cursor.id);
+    return p && (cursor.mark != null ? p.marks[cursor.mark]?.span : p.spans[cursor.end]);
+  };
 
   function render() {
     if (fixing) { const f = fixing; fixing = null; f.close(); } // commit it before the words change under it
@@ -145,9 +207,10 @@ export function createTranscript(box, panel, o) {
         box.append(section);
         return;
       }
-      const { words, speech, seconds } = p.transcript;
-      if (!words.length) section.append(el('p', 'text-text-secondary', 'No speech found.'));
-      const spans = [];
+      const { words, speech, seconds, heard } = p.transcript;
+      const found = spots(speech, words, heard ?? undefined);
+      if (!words.length && !found.length) section.append(el('p', 'text-text-secondary', 'No speech found.'));
+      const spans = [], paras = [], lastOfBlock = new Set();
       for (const { from, to } of blocksOf(words)) {
         const block = el('div', 'mt-4 first:mt-0');
         const time = el('div', 'mb-0.5 text-[11px] font-medium tabular-nums text-text-secondary', clock(words[from].s));
@@ -163,15 +226,38 @@ export function createTranscript(box, panel, o) {
           span.state = { cut: null, lit: false, selected: false, match: 0 };
           para.append(span, ' ');
           spans.push(span);
+          paras.push(para);
         }
+        lastOfBlock.add(to);
         block.append(time, para);
         section.append(block);
       }
+      // Unheard spots, in time order among the words (design/unrecognised-words.md § Look).
+      const marks = found.map((spot, j) => {
+        const span = el('span', '', markText(spot));
+        span.id = `u-${p.id}-${j}`;
+        span.dataset.id = p.id;
+        span.dataset.u = j;
+        span.setAttribute('role', 'option');
+        span.setAttribute('aria-selected', 'false');
+        span.state = { cut: null, lit: false, selected: false, strong: spot.strong, guess: spot.guess ?? null };
+        return { span, spot };
+      });
+      let tail = null; // where marks with no word after them go when there are no words
+      markPlaces(found, words, lastOfBlock).forEach((at, j) => {
+        const { span } = marks[j];
+        if (at.before != null) spans[at.before].before(span, ' ');
+        else if (at.after != null) paras[at.after].append(span, ' ');
+        else {
+          if (!tail) { tail = el('p'); section.append(tail); }
+          tail.append(span, ' ');
+        }
+      });
       box.append(section);
-      parts.push({ id: p.id, i, words, spans, section, speech, seconds });
+      parts.push({ id: p.id, i, words, spans, marks, section, speech, seconds });
     });
     paintPending();
-    if (cursor && !partOf(cursor.id)?.words[cursor.end]) cursor = null;
+    if (cursor && !(cursor.mark != null ? partOf(cursor.id)?.marks[cursor.mark] : partOf(cursor.id)?.words[cursor.end])) cursor = null;
     paintCuts();
     paintSelection();
     if (query) search(query, true);
@@ -201,6 +287,14 @@ export function createTranscript(box, panel, o) {
         else if (span.style?.backgroundImage) span.style.backgroundImage = '';
         look(span);
       });
+      for (const { span, spot } of p.marks) {
+        const cut = cutAt(spot, mineCuts) ?? null;
+        if (cut === span.state.cut && span.title) continue;
+        span.state.cut = cut;
+        span.title = markTitle(spot, cut);
+        span.setAttribute('aria-label', markLabel(spot, cut));
+        look(span);
+      }
       paintBars(p, marks.bars);
     }
   }
@@ -225,18 +319,23 @@ export function createTranscript(box, panel, o) {
   function paintSelection() {
     const sel = o.selection();
     const p = sel && partOf(sel.part);
-    const hit = p && wordsIn(sel, p.words);
-    if (sel !== mine) cursor = hit ? { id: p.id, anchor: hit.from, end: hit.to } : null;
-    for (const q of parts) {
-      q.spans.forEach((span, k) => {
-        const on = !!hit && q === p && hit.from <= k && k <= hit.to;
-        if (on === span.state.selected) return;
-        span.state.selected = on;
-        span.setAttribute('aria-selected', String(on));
-        look(span);
-      });
+    const hit = p && !sel.unheard ? wordsIn(sel, p.words) : null;
+    const inSel = (spot) => !!p && sel.s <= (spot.s + spot.e) / 2 && (spot.s + spot.e) / 2 <= sel.e;
+    if (sel !== mine) {
+      const j = !hit && p ? p.marks.findIndex(({ spot }) => inSel(spot)) : -1;
+      cursor = hit ? { id: p.id, anchor: hit.from, end: hit.to } : j >= 0 ? { id: p.id, mark: j } : null;
     }
-    const active = cursor && partOf(cursor.id)?.spans[cursor.end];
+    const paint = (span, on) => {
+      if (on === span.state.selected) return;
+      span.state.selected = on;
+      span.setAttribute('aria-selected', String(on));
+      look(span);
+    };
+    for (const q of parts) {
+      q.spans.forEach((span, k) => paint(span, !!hit && q === p && hit.from <= k && k <= hit.to));
+      for (const { span, spot } of q.marks) paint(span, q === p && inSel(spot));
+    }
+    const active = cursorSpan();
     active ? box.setAttribute('aria-activedescendant', active.id) : box.removeAttribute('aria-activedescendant');
   }
 
@@ -249,6 +348,23 @@ export function createTranscript(box, panel, o) {
     if (seek) o.onSeek(p.i, p.words[end].s);
     scrollTo(p.spans[end], false);
   }
+
+  /** Select unheard spot j of part id; the playhead goes to its start. */
+  function chooseMark(id, j, seek = true) {
+    const p = partOf(id);
+    const { spot, span } = p.marks[j];
+    cursor = { id, mark: j };
+    mine = { part: id, s: spot.s, e: spot.e, unheard: true };
+    o.onSelect(mine);
+    if (seek) o.onSeek(p.i, spot.s);
+    scrollTo(span, false);
+  }
+
+  /** Words and spots of a part in time order: [{ k } | { j }] (for ← →). */
+  const sequence = (p) => [
+    ...p.words.map((w, k) => ({ k, s: w.s })),
+    ...p.marks.map(({ spot }, j) => ({ j, s: spot.s })),
+  ].sort((a, b) => a.s - b.s);
 
   /** A word under the pointer, clamped to the part the selection began in. */
   function clampTo(id, span) {
@@ -265,12 +381,14 @@ export function createTranscript(box, panel, o) {
     if (fixing) { e.preventDefault(); return fixing.close(); } // a click away commits the fix (the words may change)
     const bar = e.target.closest('[data-note-bar]');
     if (bar) { e.preventDefault(); return o.onNote?.(bar.dataset.noteBar, { focus: true }); } // a moment note: write in it
-    const span = e.target.closest('span[data-i]');
-    if (!span) { mine = null; o.onSelect(null); return; } // the space around the words clears the selection
+    const mark = e.target.closest('span[data-u]');
+    const span = mark ? null : e.target.closest('span[data-i]');
+    if (!span && !mark) { mine = null; o.onSelect(null); return; } // the space around the words clears the selection
     e.preventDefault(); // no native text selection: the words are the selection
     box.focus({ preventScroll: true });
+    if (mark) return chooseMark(+mark.dataset.id, +mark.dataset.u); // a spot is selected alone (no drag, no ⇧)
     const id = +span.dataset.id, k = +span.dataset.i;
-    if (e.shiftKey && cursor) choose(cursor.id, cursor.anchor, clampTo(cursor.id, span));
+    if (e.shiftKey && cursor && cursor.mark == null) choose(cursor.id, cursor.anchor, clampTo(cursor.id, span));
     else {
       choose(id, k, k);
       // A noted word: selected as usual, and its note's card opens without focus (so ⌫ still cuts the word).
@@ -279,7 +397,7 @@ export function createTranscript(box, panel, o) {
     pressing = true;
   });
   box.addEventListener('pointerover', (e) => {
-    if (!pressing || !cursor) return;
+    if (!pressing || !cursor || cursor.mark != null) return;
     const span = e.target.closest?.('span[data-i]');
     if (!span) return;
     const end = clampTo(cursor.id, span);
@@ -287,7 +405,7 @@ export function createTranscript(box, panel, o) {
   });
   globalThis.addEventListener?.('pointerup', () => { pressing = false; });
   box.addEventListener('dblclick', (e) => {
-    const span = e.target.closest('span[data-i]');
+    const span = e.target.closest('span[data-i]') ?? e.target.closest('span[data-u]');
     if (span && cursor) fix(null);
   });
   box.addEventListener('wheel', () => follow.scrolled(), { passive: true });
@@ -302,27 +420,37 @@ export function createTranscript(box, panel, o) {
     e.preventDefault();
     e.stopPropagation(); // not the playhead's ← →
     if (act === 'menu') {
-      const r = partOf(cursor.id)?.spans[cursor.end]?.getBoundingClientRect?.();
+      const r = cursorSpan()?.getBoundingClientRect?.();
       return o.onMenu?.(r ? { x: r.left, y: r.bottom } : null);
     }
     if (act === 'fix') return fix(null);
     if (act === 'type') return fix(e.key);
     const dir = act.endsWith('Prev') ? -1 : 1;
     if (!cursor) {
-      const start = lit ?? parts[0].spans[0];
-      if (start) choose(+start.dataset.id, +start.dataset.i, +start.dataset.i);
+      const start = lit ?? parts[0].spans[0] ?? parts[0].marks[0]?.span;
+      if (start?.dataset.u != null) chooseMark(+start.dataset.id, +start.dataset.u);
+      else if (start) choose(+start.dataset.id, +start.dataset.i, +start.dataset.i);
       return;
     }
     const p = partOf(cursor.id);
-    const end = Math.min(p.words.length - 1, Math.max(0, cursor.end + dir));
-    choose(p.id, act.startsWith('extend') ? cursor.anchor : end, end);
+    if (act.startsWith('extend') && cursor.mark == null) { // ⇧: words only, as before
+      const end = Math.min(p.words.length - 1, Math.max(0, cursor.end + dir));
+      return choose(p.id, cursor.anchor, end);
+    }
+    // One step through words and spots in time order.
+    const seq = sequence(p);
+    const at = seq.findIndex((x) => (cursor.mark != null ? x.j === cursor.mark : x.k === cursor.end));
+    const to = seq[Math.min(seq.length - 1, Math.max(0, at + dir))];
+    if (!to) return;
+    if (to.j != null) chooseMark(p.id, to.j);
+    else choose(p.id, to.k, to.k);
   });
 
   /** The selected words as the shared selection (the panel's own cursor), or the shared one. */
   function writeSel() {
     const shared = o.selection();
     if (!shared) return null;
-    if (cursor) {
+    if (cursor && cursor.mark == null) {
       const p = partOf(cursor.id);
       return wordSelection(p.id, p.words, cursor.anchor, cursor.end);
     }
@@ -340,8 +468,17 @@ export function createTranscript(box, panel, o) {
     if (fixing || !p || sel.cut) return;
     const target = writeTarget(p.words, sel, unheard(p.speech, p.words));
     if (!target) return;
-    let spans = [], place;
-    if (target.replace) {
+    let spans = [], place, guess = '';
+    // An unheard spot: the field takes its place, holding its guess (design/unrecognised-words.md § What you do).
+    const mark = sel.unheard ? p.marks.find(({ spot }) => sel.s <= (spot.s + spot.e) / 2 && (spot.s + spot.e) / 2 <= sel.e) : null;
+    if (mark && target.insert) {
+      guess = mark.spot.guess ?? '';
+      place = (field) => {
+        field.classList.add('mr-1');
+        mark.span.before(field);
+        mark.span.classList.add('hidden');
+      };
+    } else if (target.replace) {
       const { from, to } = target.replace;
       if (!cursor || cursor.id !== p.id || Math.min(cursor.anchor, cursor.end) !== from || Math.max(cursor.anchor, cursor.end) !== to) {
         cursor = { id: p.id, anchor: from, end: to }; // the overlapped words: you see what you're fixing
@@ -359,11 +496,12 @@ export function createTranscript(box, panel, o) {
       };
     }
     fixing = openFixField(spans, {
-      text: letter ?? spans.map((s) => s.dataset.w).join(' '),
+      text: letter ?? (mark ? guess : spans.map((s) => s.dataset.w).join(' ')),
       selectAll: letter == null,
       place,
       onDone: (text) => {
         fixing = null;
+        mark?.span.classList.remove('hidden');
         // Applied to the words as they are now (the selection is time, not indexes).
         const q = partOf(p.id);
         const step = text == null || !q ? null : writeWords(q.words, sel, text, unheard(q.speech, q.words), q.seconds);
@@ -381,6 +519,12 @@ export function createTranscript(box, panel, o) {
     if (e.target.closest('[contenteditable]')) return; // the field's own menu (copy, paste)
     e.preventDefault();
     if (fixing) return fixing.close();
+    const mark = e.target.closest('span[data-u]');
+    if (mark) {
+      if (!mark.state.selected) chooseMark(+mark.dataset.id, +mark.dataset.u);
+      box.focus({ preventScroll: true });
+      return o.onMenu?.({ x: e.clientX, y: e.clientY });
+    }
     const span = e.target.closest('span[data-i]');
     if (!span) return;
     const id = +span.dataset.id, k = +span.dataset.i;
@@ -405,7 +549,7 @@ export function createTranscript(box, panel, o) {
     let hit = null;
     if (p) {
       const k = p.words.findIndex((w) => w.s <= t && t < w.e + 0.05);
-      hit = p.spans[k] ?? null;
+      hit = p.spans[k] ?? p.marks.find(({ spot }) => spot.s <= t && t < spot.e)?.span ?? null;
     }
     if (hit === lit) return;
     if (lit) { lit.state.lit = false; look(lit); }

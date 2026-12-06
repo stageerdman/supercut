@@ -44,7 +44,7 @@ export function unheard(speech, words = []) {
  */
 export function spots(speech, words = [], heard = NONE) {
   const hit = strengths.get(words);
-  if (hit?.speech === speech && hit.heard === heard) return hit.list;
+  if (hit && hit.speech === speech && hit.heard === heard) return hit.list;
   const list = unheard(speech, words).map((spot) => withStrength(spot, heard));
   strengths.set(words, { speech, heard, list });
   return list;
