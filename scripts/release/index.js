@@ -1,6 +1,7 @@
 // npm run release -- [1.2.3] [--notes "what's new"] [--local http://localhost:3277]
 //   Sets the version (when given), builds the app, its DMG and its signed update, stages them in dist/bucket/
 //   (plan.js) and deploys them as the update site (cloudflare.js) in one go. Every installed app then finds it.
+//   The DMG to share also stays in dist/ as MagicCut_<version>.dmg, beside FIRST-OPEN.txt.
 //   --local: stage only, for a manifest served from that URL instead (the build accepts plain http: testing only).
 // npm run dmg
 //   Only the DMG and its first-open note, in dist/: no updater key, no Cloudflare needed.
@@ -74,14 +75,16 @@ function build(overrides) {
 const builtDmg = (version) => path.join(bundleDir(), 'dmg', `${productName}_${version}_aarch64.dmg`);
 const builtUpdate = () => path.join(bundleDir(), 'macos', `${productName}.app.tar.gz`);
 
-function dmgOnly() {
-  const version = build({});
+/** Leaves the DMG to share as dist/MagicCut_<version>.dmg, beside its first-open note. */
+function shareDmg(version) {
   fs.mkdirSync(DIST, { recursive: true });
   const dmg = path.join(DIST, `MagicCut_${version}.dmg`);
   fs.copyFileSync(builtDmg(version), dmg);
   fs.copyFileSync(FIRST_OPEN, path.join(DIST, 'FIRST-OPEN.txt'));
   log(`${dmg} (open it the first time as dist/FIRST-OPEN.txt says)`);
 }
+
+const dmgOnly = () => shareDmg(build({}));
 
 function release(opts) {
   cloudflare.loadEnv();
@@ -95,6 +98,7 @@ function release(opts) {
   const version = build({ bundle: { createUpdaterArtifacts: true }, plugins: { updater } });
 
   const uploads = stage(version, opts.notes, baseUrl);
+  shareDmg(version);
   if (opts.local) return log(`staged ${version} in dist/bucket; serve it at ${opts.local}`);
   log(`deploy ${uploads.map((u) => u.key).join(', ')}`);
   log(cloudflare.deploy(uploads, path.join(DIST, 'site')));
