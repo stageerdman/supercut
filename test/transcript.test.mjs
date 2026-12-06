@@ -44,6 +44,19 @@ test('⌫ on a timeline range uses the range as dragged; a words selection that 
   assert.equal(toggleSelection([], { part: 1, s: 9, e: 9.5, words: true }, words, lengths).label, '');
 });
 
+test('⌫ on an unheard spot cuts it like a word (to the middle of the pauses around it); ⌫ again restores it', () => {
+  const sel = { part: 1, s: 2.05, e: 2.35, unheard: true }; // between “gonna” (2.0) and “say” (2.4)
+  const cut = toggleSelection([], sel, words, lengths);
+  assert.equal(cut.label, 'Cut 0.3 s unheard');
+  assert.equal(cut.cuts.length, 1);
+  assert.ok(Math.abs(cut.cuts[0].s - 2.025) < 1e-9 && Math.abs(cut.cuts[0].e - 2.375) < 1e-9);
+  const back = toggleSelection(cut.cuts, sel, words, lengths);
+  assert.equal(back.label, 'Restored 0.3 s unheard');
+  assert.deepEqual(back.cuts, []);
+  const end = toggleSelection([], { part: 1, s: 3.3, e: 3.8, unheard: true }, words, lengths);
+  assert.equal(end.cuts[0].e, 4, 'after the last word: on to the part’s end');
+});
+
 test('what the transcript strikes is what the timeline cuts: one list', () => {
   const { cuts } = toggleSelection([], wordSelection(1, words, 3, 4), words, lengths); // "gonna say"
   const struck = words.filter((w) => isCut(w, cutsOf(cuts, 1))).map((w) => w.w);
