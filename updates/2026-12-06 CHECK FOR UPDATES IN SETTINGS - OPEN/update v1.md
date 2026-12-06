@@ -41,7 +41,9 @@ the toolbar pill and the section share one state, so a download started in eithe
 - [x] Phase 2 — `src/ui/updater.js` (shared state, `checkNow`, `settings(open)`, `error`, `lastCheck`); pill is a view; 4 new tests.
 - [x] Phase 3 — `src/ui/updates-section.js` (pure `updatesSectionView`, states 1–10; `mountUpdates`), last in the gear
   panel; `downloadProgress` shared with the pill; 9 new tests (test/updates-section.test.mjs).
-- [ ] Phase 4
+- [x] Phase 4 — `e2e-check-now.js` (this folder) PASS on 2026-12-06: release 0.1.16 run with `--check-for-updates`
+  and nothing listening exited 1 with "Couldn't update Magic Cut. Check your internet connection and try again. (…)",
+  app unchanged; then served 0.1.17 locally, it printed `{"version":"0.1.17",…}`, exited 0, Info.plist reads 0.1.17.
 
 ## Decisions
 - The background download at launch stays (Pixel's call in the DMG update). The manual check only reports; if the
