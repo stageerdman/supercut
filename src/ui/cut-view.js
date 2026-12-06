@@ -20,8 +20,8 @@ export const secs = (c) => `${(c.e - c.s).toFixed(1)} s`;
 const spoken = (c) => `${(c.e - c.s).toFixed(1)} seconds`;
 
 /** What VoiceOver reads for a cut. */
-export const cutLabel = (c, approved = false) =>
-  `Cut, ${at(c.s)} to ${at(c.e)}, ${spoken(c)}, ${c.by === 'magic' ? `by Magic Cut: ${c.reason}` : 'yours'}${approved ? ', approved' : ''}. Backspace restores.`;
+export const cutLabel = (c, approved = false, review = null) =>
+  `Cut, ${at(c.s)} to ${at(c.e)}, ${spoken(c)}, ${c.by === 'magic' ? `by Magic Cut: ${c.reason}` : 'yours'}${approved ? ', approved' : ''}${review === 'current' ? ', under review' : ''}. Backspace restores.`;
 
 /** The hover text: Magic's reason (also on a Magic cut you changed), else the length. */
 export const cutHover = (c, roomy) =>
@@ -34,27 +34,30 @@ export const edgeText = (side, t) => `${side === 's' ? 'Start' : 'End'} of cut, 
 export const hatch = (by) => `background: repeating-linear-gradient(45deg, ${COLOR[by]} 0 1.5px, transparent 1.5px 6px);`;
 
 /** The block's own look: the dimming base and a 1 pt border all round in the owner's line colour. */
-export const cutStyle = (by, w, approved = false) =>
-  `background:${BASE};box-shadow:inset 0 0 0 ${approved ? '1.5px var(--color-ok)' : `1px ${LINE[by]}`};border-radius:${w < 8 ? 2 : 4}px;`;
+export const cutStyle = (by, w, approved = false, review = null) =>
+  `background:${BASE};box-shadow:inset 0 0 0 ${review === 'current' ? '2px var(--color-text)' : approved ? '1.5px var(--color-ok)' : `1px ${LINE[by]}`};border-radius:${w < 8 ? 2 : 4}px;${review === 'other' ? 'opacity:0.5;' : ''}`;
 
 /**
  * A cut block. It fills its layer's height (the strip row on top, the track under it).
  * @param {{part:number,s:number,e:number,by:string,reason?:string}} c
  * @param {{left:number, width:number, selected:boolean, index:number, row?:number, approved?:boolean}} o  position
  *   inside its part, in points; `row` is the strip row's height (the length label is centred on it); `approved`: a
- *   Looks good in cut review: a green outline and a green ✓ badge (design/cut-review.md, "Approved")
+ *   Looks good in cut review: a green outline and a green ✓ badge (design/cut-review.md, "Approved"); `review`: while
+ *   reviewing, 'current' for the block under review (a 2 pt text outline, the hatch at full strength) and 'other' for
+ *   every other cut (half strength); null when not reviewing (design/review-timeline.md §5)
  */
-export function cutView(c, { left, width, selected, index, row = 20, approved = false }) {
+export function cutView(c, { left, width, selected, index, row = 20, approved = false, review = null }) {
   const w = Math.max(MIN_W, width);
   const roomy = width >= HANDLES_W;
   const n = el('div', `group/cut pointer-events-auto absolute inset-y-0 outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 focus-visible:ring-offset-bg ${selected ? 'ring-[1.5px] ring-accent ring-offset-1 ring-offset-bg' : ''}`);
-  n.style.cssText = `left:${left}px;width:${w}px;${cutStyle(c.by, w, approved)}`;
+  n.style.cssText = `left:${left}px;width:${w}px;${cutStyle(c.by, w, approved, review)}`;
   n.tabIndex = 0;
   n.dataset.cut = index;
+  if (review) n.dataset.review = review;
   n.setAttribute('role', 'button');
-  n.setAttribute('aria-label', cutLabel(c, approved));
+  n.setAttribute('aria-label', cutLabel(c, approved, review));
   n.title = `${approved ? 'Approved · ' : ''}${cutHover(c, roomy)}`;
-  const h = el('div', 'pointer-events-none absolute inset-0 rounded-[inherit] opacity-[0.78] group-hover/cut:opacity-100');
+  const h = el('div', `pointer-events-none absolute inset-0 rounded-[inherit] ${review === 'current' ? 'opacity-100' : 'opacity-[0.78] group-hover/cut:opacity-100'}`);
   h.style.cssText = hatch(c.by);
   h.dataset.hatch = '';
   n.append(h);

@@ -26,7 +26,7 @@ function rig() {
     edit: () => history.edit, commit: (e, l) => history.push(e, l), undo: () => history.undo(),
     trace: () => trace, setTrace: (t) => { trace = t; }, parts: () => PARTS, play, say: (t) => said.push(t), id: () => `n${++n}`,
   });
-  const log = { bar: [], selected: [], revealed: [], framed: [], flashed: [], undos: 0, cardClosed: 0, toolbar: 0 };
+  const log = { bar: [], selected: [], revealed: [], framed: [], flashed: [], undos: 0, cardClosed: 0, toolbar: 0, cutsPainted: 0 };
   let control;
   const timeline = {
     selection: null,
@@ -35,6 +35,7 @@ function rig() {
     reveal: (i, t) => log.revealed.push(t),
     frame: (r) => log.framed.push(r),
     inView() { return this.visible; },
+    paintCuts: () => log.cutsPainted++,
   };
   control = createReviewControl({
     session,
@@ -68,20 +69,22 @@ test('keys: Y / Return, ⌫, R, Space, ↑ ↓, ⌘Z; N / M are gone; no key lea
   assert.equal(reviewKey({ key: ' ', target: { closest: () => ({}) } }), 'toggle', 'Space never presses a bar button');
 });
 
-test('start drops the selection and the card, plays the first stop, rings its cut and frames it', () => {
+test('start drops the selection and the card, plays the first stop, makes it stand out (nothing selected) and frames it', () => {
   const r = rig();
   r.timeline.selection = { part: 1, s: 40, e: 42, words: true };
   assert.equal(r.control.start(), true);
   assert.equal(r.log.cardClosed, 1);
-  assert.deepEqual(r.log.selected[0], null);
-  assert.deepEqual(r.timeline.selection, { part: 1, s: 10, e: 11, cut: true });
+  assert.deepEqual(r.log.selected, [null], 'review selects nothing itself');
+  assert.equal(r.timeline.selection, null);
+  assert.deepEqual(r.log.bar.at(-1).cuts, [{ part: 1, s: 10, e: 11 }], 'the block under review');
+  assert.ok(r.log.cutsPainted > 0, 'the cuts repaint: the block stands out');
   assert.equal(r.log.bar.at(-1).count, 'Cut 1 of 3');
   assert.equal(r.log.framed.length, 1);
   assert.deepEqual(r.log.framed[0], r.log.bar.at(-1).stretch);
   assert.equal(r.log.revealed.length, 0, 'framing, not paging');
 });
 
-test('Y with words selected never writes a word: it is a verdict, and the next cut is ringed and framed', () => {
+test('Y with words selected never writes a word: it is a verdict, and the next cut stands out and is framed', () => {
   const r = rig();
   r.control.start();
   r.timeline.selection = { part: 1, s: 40, e: 42, words: true };
@@ -89,20 +92,21 @@ test('Y with words selected never writes a word: it is a verdict, and the next c
   assert.equal(r.key('y'), true);
   assert.equal(r.history.edit.words, words);
   assert.equal(r.session.at, 1);
-  assert.deepEqual(r.timeline.selection, { part: 1, s: 20, e: 21, cut: true });
+  assert.deepEqual(r.log.bar.at(-1).cuts, [{ part: 1, s: 20, e: 21 }]);
   assert.equal(r.log.framed.length, 2);
   r.key('ArrowDown');
   assert.equal(r.log.framed.length, 3, '↓ frames the next stop too');
 });
 
-test('‹ › and ← →: the previous / next cut, no verdict, each framed and ringed; › past the last opens the end line', () => {
+test('‹ › and ← →: the previous / next cut, no verdict, each framed and standing out; › past the last opens the end line', () => {
   const r = rig();
   r.control.start();
   assert.equal(r.log.bar.at(-1).hasPrev, false);
   assert.equal(r.log.bar.at(-1).hasNext, true);
   r.control.next();
   assert.equal(r.session.at, 1);
-  assert.deepEqual(r.timeline.selection, { part: 1, s: 20, e: 21, cut: true });
+  assert.deepEqual(r.log.bar.at(-1).cuts, [{ part: 1, s: 20, e: 21 }]);
+  assert.equal(r.timeline.selection, null, 'moving on selects nothing');
   assert.equal(r.log.framed.length, 2);
   assert.equal(r.key('ArrowRight'), true);
   assert.equal(r.session.at, 2);
@@ -179,13 +183,14 @@ test('Y moves on; ⌘Z takes it back to that stop; ⌘Z again is the usual undo;
   assert.equal(r.log.undos, 1);
 });
 
-test('clicking another stop\'s cut makes it the current stop and frames it; our own ring does not', () => {
+test('clicking another stop\'s cut makes it the current stop, frames it and makes it stand out', () => {
   const r = rig();
   r.control.start();
   const framed = r.log.framed.length;
   r.timeline.select({ part: 1, s: 30, e: 31, cut: true });
   assert.equal(r.session.at, 2);
   assert.equal(r.log.framed.length, framed + 1);
+  assert.deepEqual(r.log.bar.at(-1).cuts, [{ part: 1, s: 30, e: 31 }]);
   r.timeline.select({ part: 1, s: 45, e: 46 });
   assert.equal(r.session.at, 2, 'not a stop: nothing changes');
 });
@@ -205,8 +210,10 @@ test('Stop review leaves with progress said; starting again opens the first unch
   const r = rig();
   r.control.start();
   r.key('y');
+  const painted = r.log.cutsPainted;
   r.control.leave();
   assert.equal(r.control.on, false);
+  assert.equal(r.log.cutsPainted, painted + 1, 'leaving repaints the cuts: every cut back to normal');
   assert.equal(r.log.bar.at(-1), null, 'the bar goes');
   assert.equal(r.said.at(-1), '1 of 3 checked · R to go on');
   r.control.start();

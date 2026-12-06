@@ -60,13 +60,37 @@ test('an approved cut: green outline, a green ✓ badge (corner, or over the top
   delete globalThis.document;
 });
 
+test('review: the block under review has a 2 pt text outline and a full hatch, even when approved (✓ kept); others half strength', () => {
+  globalThis.document = makeDocument();
+  const hatchOf = (n) => n.children.find((c) => c.dataset.hatch != null);
+  const plain = cutView(magic(2, 4.4), { left: 20, width: 80, selected: false, index: 0 });
+  assert.equal(plain.dataset.review, undefined);
+  assert.doesNotMatch(plain.style.cssText, /opacity/, 'not reviewing: unchanged');
+  assert.ok(hatchOf(plain).classes.has('opacity-[0.78]'));
+  const cur = cutView(magic(2, 4.4), { left: 20, width: 80, selected: false, index: 0, review: 'current' });
+  assert.match(cur.style.cssText, /inset 0 0 0 2px var\(--color-text\)/, 'the 2 pt text outline');
+  assert.ok(hatchOf(cur).classes.has('opacity-100'), 'the hatch at full strength');
+  assert.ok(!hatchOf(cur).classes.has('opacity-[0.78]'));
+  assert.match(cur.attrs['aria-label'], /, under review\. Backspace restores\.$/);
+  assert.doesNotMatch(cur.style.cssText, /opacity:0\.5/);
+  const ok = cutView(magic(2, 4.4), { left: 20, width: 80, selected: false, index: 0, approved: true, review: 'current' });
+  assert.match(ok.style.cssText, /2px var\(--color-text\)/, 'the review outline wins over the green one');
+  assert.doesNotMatch(ok.style.cssText, /--color-ok/);
+  assert.ok(ok.children.some((c) => c.dataset.approved != null), 'the ✓ stays');
+  assert.match(ok.attrs['aria-label'], /, approved, under review\./);
+  const other = cutView(you(6, 7), { left: 20, width: 80, selected: false, index: 1, review: 'other' });
+  assert.match(other.style.cssText, /opacity:0\.5/, 'every other cut steps back');
+  assert.doesNotMatch(other.attrs['aria-label'], /under review/);
+  delete globalThis.document;
+});
+
 // ---------- timeline.js: the layer, click, ⌫ ⌫ ⌘Z ----------
 
 // Words every 0.5 s with a long gap at 6.2…8 s (a pause) and one at 12.2…13.5 s.
 const words = [];
 for (let t = 0.1; t < 20; t += 0.5) if (!(t > 6 && t < 8) && !(t > 12 && t < 13.5)) words.push({ w: 'word', s: t, e: t + 0.4 });
 
-async function rig(startCuts, speech) {
+async function rig(startCuts, speech, more = {}) {
   globalThis.document = makeDocument();
   const { createTimeline } = await import('../src/ui/timeline.js');
   const root = document.createElement('div');
@@ -76,7 +100,7 @@ async function rig(startCuts, speech) {
   const timeline = createTimeline(root, {
     parts: () => [{ id: 1, name: 'take.mov', duration: 20 }], cuts: () => history.edit.cuts, words: (id) => history.edit.words[id] ?? [],
     speech: () => speech, waveform: () => undefined, lengths: lens, playhead: () => ({ i: 0, t: 0 }), current: () => 0, max: 1,
-    onSeek: (i, t) => seeks.push([i, t]), onLive() {}, onCommit() {}, onToggle() {}, onRemove() {}, onDragStart() {},
+    onSeek: (i, t) => seeks.push([i, t]), onLive() {}, onCommit() {}, onToggle() {}, onRemove() {}, onDragStart() {}, ...more,
   });
   timeline.zoomTo(1); // 300 pt a second: the 2.4 s cut is a wide block
   const content = root.children[0];
@@ -124,6 +148,17 @@ test('timeline: each cut is a block from the strip top to the track bottom, abov
   assert.equal(px(block, 'left'), 2 * P);
   assert.ok(Math.abs(px(block, 'width') - 2.4 * P) < 1e-6);
   assert.ok(z(t.frame().children.find((c) => c.tag === 'span')) > z(layer), 'the part badge stays on top');
+  done();
+});
+
+test('timeline: while reviewing, the block under review stands out and the rest step back; after, all normal', async () => {
+  let rv = [{ part: 1, s: 2, e: 4.4 }];
+  const t = await rig([magic(2, 4.4), you(9, 10)], undefined, { review: () => rv });
+  t.timeline.paintCuts();
+  assert.deepEqual(t.cutEls().map((n) => n.dataset.review), ['current', 'other']);
+  rv = null;
+  t.timeline.paintCuts();
+  assert.deepEqual(t.cutEls().map((n) => n.dataset.review), [undefined, undefined]);
   done();
 });
 

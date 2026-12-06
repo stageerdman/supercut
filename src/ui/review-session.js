@@ -194,7 +194,7 @@ export function createReviewSession(deps) {
     /**
      * What the bar shows. Null when review is off. Always: `only`, `counts` (a choice at 0 is dimmed) and the set's
      * progress. The end line: `end`, and `empty` when the set has no cuts left. A stop: its lines, and `stretch`,
-     * the range the timeline frames.
+     * the range the timeline frames, and `cuts`, the block's cuts still in the edit (they stand out on the timeline).
      */
     view() {
       if (!on) return null;
@@ -222,6 +222,7 @@ export function createReviewSession(deps) {
         more: stop.items.length - 1,
         chosen: given[keyOf(stop)]?.says ?? null,
         stretch: stretchOf(w, deps.parts()),
+        cuts: stop.items.filter((i) => !i.restored).map(({ part, s, e }) => ({ part, s, e })), // the block under review
       };
     },
   };

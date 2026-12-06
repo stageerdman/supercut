@@ -145,6 +145,7 @@ const player = createPlayer($('player'), {
   onError: (name) => showBanner(`${name} can't be played here. Its transcript still works.`),
 });
 
+let reviewCuts = () => null; // while reviewing: the cuts of the block under review (set once review exists, below)
 let approvedCuts = () => []; // the review session's Looks goods (set once it exists, below): a green ✓ on each
 const timeline = createTimeline($('timeline'), {
   parts: () => parts,
@@ -170,6 +171,7 @@ const timeline = createTimeline($('timeline'), {
   onNote: (id, o) => notes.open(id, o),
   onNoteMenu: (id, at) => openNoteMenu(id, at),
   approved: () => approvedCuts(),
+  review: () => reviewCuts(), // the block under review stands out (design/review-timeline.md §5)
 });
 
 const transcript = createTranscript($('transcript'), $('transcript-panel'), {
@@ -386,6 +388,7 @@ const session = createReviewSession({
   say: (text) => status.flash(text, SHORT.has(text) ? 2000 : 3000),
 });
 approvedCuts = () => session.approved();
+reviewCuts = () => session.view()?.cuts ?? null; // null when review is off or at its end line
 const review = createReviewControl({
   session,
   bar: createReviewBar($('player-column'), {

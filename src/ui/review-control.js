@@ -56,7 +56,6 @@ const NEW_STOP = new Set(['yes', 'putBack', 'down', 'up']);
  */
 export function createReviewControl(o) {
   const s = o.session;
-  let following = false; // our own selection of the current cut: not a click on a stop
   let shownAt = null;
 
   /** Repaint the bar and the toolbar. `frame`: a new stop, so the timeline frames it (else it's left alone). */
@@ -66,20 +65,19 @@ export function createReviewControl(o) {
     o.bar.paint(v);
     if (s.on && (frame || s.at !== shownAt)) follow(frame);
     if (frame && v?.stretch) o.timeline.frame?.(v.stretch);
-    if (!s.on) shownAt = null;
+    if (!s.on && shownAt !== null) { shownAt = null; o.timeline.paintCuts?.(); } // left: every cut back to normal
     o.paint();
   }
 
-  /** The transcript (and, when not framing, the timeline) bring the stop into view; its first cut is ringed. */
+  /** The transcript (and, when not framing, the timeline) bring the stop into view. Nothing is selected: the block
+   *  stands out on its own (its cuts outlined, the rest dimmed; design/review-timeline.md §5). */
   function follow(framing) {
     shownAt = s.at;
     const stop = s.stops()[s.at];
-    if (!stop) return o.timeline.paintCuts?.(); // the end: no cut to ring, but the last ✓ still shows
+    o.timeline.paintCuts?.(); // the block stands out (at the end: nothing does, but the last ✓ still shows)
+    if (!stop) return;
     const order = o.parts().map((p) => p.id);
     const item = stop.items.find((i) => !i.restored) ?? stop.items[0];
-    const cut = o.cuts().find((c) => c.part === item.part && Math.abs(c.s - item.s) < EPS && Math.abs(c.e - item.e) < EPS);
-    following = true;
-    try { o.timeline.select(cut ? { part: cut.part, s: cut.s, e: cut.e, cut: true } : null); } finally { following = false; }
     if (!framing) o.timeline.reveal(order.indexOf(item.part), item.s);
     o.transcript.reveal(item.part, item.s);
   }
@@ -143,7 +141,7 @@ export function createReviewControl(o) {
 
     /** The one selection changed (a click in either view): a click on a stop's cut makes it the current stop. */
     selected(sel) {
-      if (!s.on || following || !sel) return;
+      if (!s.on || !sel) return;
       const mid = (sel.s + sel.e) / 2;
       const i = s.stops().findIndex((st) => st.items.some((it) => it.part === sel.part && it.s - EPS <= mid && mid <= it.e + EPS));
       if (i < 0 || i === s.at) return;
@@ -152,6 +150,7 @@ export function createReviewControl(o) {
       shownAt = s.at; // the click already selected the cut
       const v = s.view();
       o.bar.paint(v);
+      o.timeline.paintCuts?.(); // the clicked block now stands out
       if (v?.stretch) o.timeline.frame?.(v.stretch);
       o.paint();
     },
