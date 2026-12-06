@@ -63,7 +63,7 @@ async function heardIn(samples, s, e, pad) {
     let back = [];
     if (fate === 'dropped' && a) back = await heardIn(out, a.s, a.e, 0.25);
     rows.push({
-      ...t, fate, vadMax: d.vadIn(r.vad, t.s, t.e).max, A: !!a, B: back.length > 0, Bexact: back.some((w) => norm(w.w) === norm(t.w)),
+      ...t, fate, vadMax: d.vadIn(r.vad, t.s, t.e).max, A: !!a, aDur: a ? a.e - a.s : null, B: back.length > 0, Bexact: back.some((w) => norm(w.w) === norm(t.w)),
       C: C.some((x) => d.overlaps(x, span)), D: D.some((x) => d.overlaps(x, span)),
     });
   }
