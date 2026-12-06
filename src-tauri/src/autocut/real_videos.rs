@@ -126,7 +126,7 @@ fn real_videos_live() {
             for run in 1..=runs {
                 let (bin, out) = (&bin, &out);
                 s.spawn(move || {
-                    let parts = [PartWords { id: 1, words: h.words.clone(), speech: h.speech.clone() }];
+                    let parts = [PartWords { id: 1, words: h.words.clone(), speech: h.speech.clone(), heard: vec![] }];
                     let t0 = std::time::Instant::now();
                     match super::run(bin, &parts, &[], Default::default(), "real-videos") {
                         Ok(p) => {

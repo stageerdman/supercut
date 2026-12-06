@@ -49,7 +49,7 @@ impl Case {
                 _ => speech.push(Span { s: w.s, e: w.e }),
             }
         }
-        PartWords { id: 1, words, speech }
+        PartWords { id: 1, words, speech, heard: vec![] }
     }
 }
 

@@ -549,7 +549,7 @@ fn print_and_exit<T: Serialize>(result: Result<T, AppError>) -> ! {
 /// Magic on one file, as one part: transcribe, then propose cuts and notes.
 fn auto_cut_file(file: &Path) -> Result<autocut::Proposal, AppError> {
     let t = transcribe::transcribe_file(&parakeet::model_dir(), &audio::bundled_ffmpeg(), file, "cli", |_, _| {})?;
-    let parts = [autocut::lines::PartWords { id: 1, words: t.words, speech: t.speech }];
+    let parts = [autocut::lines::PartWords { id: 1, words: t.words, speech: t.speech, heard: t.heard }];
     let proposal = autocut::run(&claude::locate()?, &parts, &rules::load(&rules::path())?, tighten::load(&tighten::path())?, "cli")?;
     record_magic(&Library::at_home(), &usage::Tracker::at_home(), None, &proposal, "cli");
     Ok(proposal)

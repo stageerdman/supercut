@@ -27,7 +27,7 @@ fn words() -> Option<&'static Vec<Word>> {
 }
 
 fn lines_of(words: &[Word]) -> Vec<Line> {
-    let lines = split(&[PartWords { id: 1, words: words.to_vec(), speech: vec![] }]);
+    let lines = split(&[PartWords { id: 1, words: words.to_vec(), speech: vec![], heard: vec![] }]);
     for l in &lines {
         println!("# {:>2} [{:5.1}–{:5.1}] {}", l.id, l.s, l.e, l.text);
     }
@@ -63,7 +63,7 @@ fn live_claude_cuts_the_earlier_takes_and_keeps_the_rest() {
     let Ok(bin) = locate() else { return println!("# skipped: Claude Code not installed") };
     let lines = lines_of(words);
     let t0 = std::time::Instant::now();
-    let proposal = super::run(&bin, &[PartWords { id: 1, words: words.clone(), speech: vec![] }], &[], Default::default(), "live-autocut").unwrap();
+    let proposal = super::run(&bin, &[PartWords { id: 1, words: words.clone(), speech: vec![], heard: vec![] }], &[], Default::default(), "live-autocut").unwrap();
     println!("# claude answered in {:.1} s: {}", t0.elapsed().as_secs_f64(), serde_json::to_string(&proposal).unwrap());
     assert!(proposal.notes.len() <= super::notes::MAX, "Magic's notes are rare");
     let cuts = proposal.cuts;
