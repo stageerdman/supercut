@@ -110,7 +110,8 @@ pub fn probe(ffmpeg: &Path, file: &Path) -> Result<Shape, AppError> {
     plan::shape(&report).ok_or_else(|| AppError::Unreadable { file: file.display().to_string(), why: report.trim().lines().last().unwrap_or_default().into() })
 }
 
-/// Every span's segment, several at once (x264 at `slow` uses a few cores itself, so half the cores' worth).
+/// Every span's segment, several at once (each encoder uses a few cores itself, so half the cores' worth: 4 was
+/// the sweet spot in updates/2026-12-06 EXPORT SPEED - OPEN/wiki.md).
 /// The first failure stops the others; `done` is told the frames finished across all of them.
 fn render_segments(job: &Job, work: &Path, shape: Shape, stopped: &(dyn Fn() -> bool + Sync), done: &(dyn Fn(u64) + Sync)) -> Result<Vec<PathBuf>, AppError> {
     let files: Vec<PathBuf> = (0..job.spans.len()).map(|i| work.join(format!("{i}.{}", job.format.ext()))).collect();
