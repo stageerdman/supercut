@@ -31,7 +31,7 @@ export function toggleSelection(cuts, sel, words, lengths = {}) {
     const spot = { s: sel.s, e: sel.e };
     const merged = [...words.filter((w) => w.e <= spot.s || w.s >= spot.e), spot].sort((a, b) => a.s - b.s);
     const range = { part: sel.part, ...wordRange([spot], merged, lengths[sel.part]) };
-    const len = `${(sel.e - sel.s).toFixed(1)} s unheard`;
+    const len = `${(sel.e - sel.s).toFixed(1)} s`; // no status of its own (design/unrecognised-words-cuts.md)
     return isCut(spot, cutsOf(cuts, sel.part))
       ? { cuts: restoreRange(cuts, range, lengths), label: `Restored ${len}` }
       : { cuts: cutRange(cuts, range, lengths), label: `Cut ${len}` };

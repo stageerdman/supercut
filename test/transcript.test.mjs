@@ -4,9 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wordsIn, wordSelection, toggleSelection } from '../src/ui/selection.js';
 import {
-  transcriptKey, wordClass, wordLabel, createTranscript, noteMarks, markClass, markText, markLabel, markTitle, markPlaces,
+  transcriptKey, wordClass, wordLabel, createTranscript, noteMarks, markClass, markText, markPlaces,
 } from '../src/ui/transcript.js';
-import { readFileSync } from 'node:fs';
+import { markLabel, markTitle } from '../src/ui/unheard.js';
 import { fixStep, openFixField } from '../src/ui/fix-field.js';
 import { createFollow, followTarget, PAUSE_MS } from '../src/ui/follow.js';
 import { isCut, cutsOf } from '../src/ui/cuts.js';
@@ -50,11 +50,11 @@ test('⌫ on a timeline range uses the range as dragged; a words selection that 
 test('⌫ on an unheard spot cuts it like a word (to the middle of the pauses around it); ⌫ again restores it', () => {
   const sel = { part: 1, s: 2.05, e: 2.35, unheard: true }; // between “gonna” (2.0) and “say” (2.4)
   const cut = toggleSelection([], sel, words, lengths);
-  assert.equal(cut.label, 'Cut 0.3 s unheard');
+  assert.equal(cut.label, 'Cut 0.3 s');
   assert.equal(cut.cuts.length, 1);
   assert.ok(Math.abs(cut.cuts[0].s - 2.025) < 1e-9 && Math.abs(cut.cuts[0].e - 2.375) < 1e-9);
   const back = toggleSelection(cut.cuts, sel, words, lengths);
-  assert.equal(back.label, 'Restored 0.3 s unheard');
+  assert.equal(back.label, 'Restored 0.3 s');
   assert.deepEqual(back.cuts, []);
   const end = toggleSelection([], { part: 1, s: 3.3, e: 3.8, unheard: true }, words, lengths);
   assert.equal(end.cuts[0].e, 4, 'after the last word: on to the part’s end');
@@ -244,7 +244,7 @@ test('fix field: opens in place of the words, keys stay inside, Return commits, 
   delete globalThis.getSelection;
 });
 
-function panel(edit, sel = { now: null }, hearing = {}) {
+function panel(edit, sel = { now: null }, hearing = {}, more = {}) {
   const make = fakeDom();
   const box = make('div'), aside = make('aside');
   const log = { seeks: [], selects: [], fixes: [], menus: [], notes: [] };
@@ -262,6 +262,7 @@ function panel(edit, sel = { now: null }, hearing = {}) {
     onMenu: (at) => log.menus.push(at),
     notes: () => edit().notes ?? [],
     onNote: (id, o) => log.notes.push([id, o]),
+    ...more,
   });
   t.render();
   const spans = (part) => { // the words of a part, through its blocks
@@ -450,40 +451,26 @@ test('panel: right-click on a word outside the selection selects it, then opens 
 const faint = { s: 2.6, e: 3.0, strong: false };
 const strong = { s: 2.0, e: 2.4, strong: true, guess: 'ale to' };
 
-test('unheard looks: faint is a quiet …, strong is the dotted pill; a guess shows (cut to 24) in italics', () => {
-  assert.equal(markText(faint), '…');
-  assert.equal(markText({ ...strong, guess: undefined }), '…');
-  assert.equal(markText(strong), 'ale to');
-  assert.equal(markText({ ...strong, guess: 'a'.repeat(30) }), `${'a'.repeat(24)}…`);
-  assert.match(markClass({ strong: false }), /text-text-secondary\/80/);
-  assert.match(markClass({ strong: false }), /min-w-\[24px\]/, 'a hit area wider than the glyph');
-  assert.doesNotMatch(markClass({ strong: false }), /border-dotted/);
-  assert.match(markClass({ strong: true, guess: 'x' }), /border-dotted.*|italic/);
-  assert.match(markClass({ strong: true, guess: 'x' }), /italic/);
-  assert.match(markClass({ strong: true, selected: true }), /bg-accent\/20/);
-  assert.match(markClass({ strong: false, cut: { by: 'magic' } }), /line-through.*decoration-accent/);
+test('mark look: one outlined capsule saying “missed”, never the guess; words’ states on top', () => {
+  assert.equal(markText(strong), 'missed', 'the guess is never shown');
+  const base = markClass({});
+  for (const c of ['rounded-[9px]', 'border-solid', 'border-text-secondary/40', 'text-[11px]', 'font-medium', 'text-text-secondary', 'hover:bg-raised']) {
+    assert.ok(base.split(' ').includes(c), c);
+  }
+  assert.doesNotMatch(base, /dotted|italic|(^| )bg-/, 'no fill, no dots');
+  assert.match(markClass({ selected: true }), /bg-accent\/20/);
+  const lit = markClass({ lit: true }).split(' ');
+  assert.ok(lit.includes('text-accent') && !lit.includes('text-text-secondary'), 'lit: accent wins');
+  assert.match(markClass({ cut: { by: 'magic' } }), /line-through.*decoration-accent/);
 });
 
-test('unheard names: what it is, how long, where, the guess, what keys do; cut says so', () => {
-  assert.equal(markLabel(strong), 'Unheard speech, 0.4 seconds, at 00:02, probably “ale to”. Return writes it in, Backspace cuts it.');
-  assert.equal(markLabel(faint), 'Possibly unheard speech, 0.4 seconds, at 00:02.');
-  assert.match(markLabel(faint, { by: 'you' }), /Cut\. Backspace restores\.$/);
-  assert.match(markTitle(strong), /Probably “ale to”/);
-  assert.match(markTitle(faint, { by: 'magic', reason: 'filler' }), /^Magic Cut: filler/);
-});
-
-test('faint … at 80 % text-secondary on the surface passes 4.5:1', () => {
-  const css = readFileSync(new URL('../src/input.css', import.meta.url), 'utf8');
-  const hex = (name) => css.match(new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`, 'i'))[1];
-  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const fg = rgb(hex('text-secondary')), bg = rgb(hex('surface'));
-  const mix = fg.map((c, i) => c * 0.8 + bg[i] * 0.2);
-  const lum = (c) => {
-    const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const ratio = (lum(mix) + 0.05) / (lum(bg) + 0.05);
-  assert.ok(ratio >= 4.5, `contrast ${ratio.toFixed(2)}`);
+test('mark text: the word’s hover and name, with “Missed speech” for the word', () => {
+  assert.equal(markTitle(strong), 'Missed speech · 00:02');
+  assert.equal(markTitle(strong, { by: 'you' }), 'Missed speech · Cut · 00:02 · Backspace brings it back');
+  assert.equal(markTitle(strong, { by: 'magic', reason: 'filler' }), 'Missed speech · Magic Cut: filler · Backspace brings it back');
+  assert.equal(markLabel(strong), 'Missed speech');
+  assert.equal(markLabel(strong, { by: 'you' }), 'Missed speech, cut');
+  assert.equal(markLabel(strong, { by: 'magic' }), 'Missed speech, cut by Magic');
 });
 
 test('markPlaces: a spot sits before the next word, at the end of a block when nearer its last word, or at the end', () => {
@@ -498,44 +485,45 @@ test('markPlaces: a spot sits before the next word, at the end of a block when n
 const hearing = { speech: [{ s: 1.6, e: 3.2 }], heard: [{ s: 2.0, e: 2.4, text: 'ale to' }] };
 const marksOf = (box) => box.querySelectorAll('span[data-u]');
 
-test('panel: unheard spots sit among the words, faint as …, strong with its guess, named for screen readers', () => {
+test('panel: only strong spots get a mark, “missed”, among the words, named like a word', () => {
   const edit = { cuts: [], words: { 1: words, 2: [] } };
   const p = panel(() => edit, undefined, hearing);
-  const [a, b] = marksOf(p.box);
-  assert.equal(marksOf(p.box).length, 2);
-  assert.equal(a.textContent, 'ale to');
-  assert.match(a.className, /italic/);
-  assert.equal(b.textContent, '…');
-  const say = p.spans(0)[4], hi = p.spans(0)[5];
+  const [a] = marksOf(p.box);
+  assert.equal(marksOf(p.box).length, 1, 'the faint spot has no mark');
+  assert.equal(a.textContent, 'missed');
+  const say = p.spans(0)[4];
   assert.equal(say.parent.children.indexOf(a) + 2, say.parent.children.indexOf(say), 'just before “say”');
-  assert.equal(hi.parent.children.indexOf(b) + 2, hi.parent.children.indexOf(hi), 'just before “hi”');
   assert.equal(a.attrs.role, 'option');
-  assert.match(a.attrs['aria-label'], /^Unheard speech, 0\.4 seconds/);
-  assert.match(b.attrs['aria-label'], /^Possibly unheard speech/);
+  assert.equal(a.attrs['aria-label'], 'Missed speech');
+  assert.equal(a.title, 'Missed speech · 00:02');
   delete globalThis.document;
 });
 
-test('panel: clicking a spot selects its time as unheard and plays from there; ← → step through words and spots', () => {
+test('panel: a click on a mark selects it and plays from before it; again toggles play; ← → step and seek', () => {
   const edit = { cuts: [], words: { 1: words, 2: [] } };
-  const p = panel(() => edit, undefined, hearing);
-  const [a, b] = marksOf(p.box);
+  const listens = [];
+  const p = panel(() => edit, undefined, hearing, { onListen: (...a) => listens.push(a) });
+  const [a] = marksOf(p.box);
+  const seeks = p.log.seeks.length;
   p.fire('pointerdown', a);
   assert.deepEqual(p.sel.now, { part: 1, s: 2.0, e: 2.4, unheard: true });
-  assert.deepEqual(p.log.seeks.at(-1), [0, 2.0]);
+  assert.deepEqual(listens.at(-1), [0, 2.0, false], 'plays (main.js goes a second earlier)');
+  assert.equal(p.log.seeks.length, seeks, 'no plain seek on top');
   assert.equal(a.attrs['aria-selected'], 'true');
   assert.ok(!p.spans(0).some((s) => s.attrs['aria-selected'] === 'true'), 'no word is selected with it');
+  p.fire('pointerdown', a);
+  assert.deepEqual(listens.at(-1), [0, 2.0, true], 'the selected mark: play/pause');
   const key = (k) => p.fire('keydown', p.box, { key: k });
   key('ArrowRight');
   assert.deepEqual(wordsIn(p.sel.now, words), { from: 4, to: 4 }, '→ “say”');
-  key('ArrowRight');
-  assert.equal(p.sel.now.unheard, true, '→ the faint spot');
-  assert.equal(b.attrs['aria-selected'], 'true');
   key('ArrowLeft');
-  assert.deepEqual(wordsIn(p.sel.now, words), { from: 4, to: 4 }, '← “say” again');
+  assert.equal(p.sel.now.unheard, true, '← the mark');
+  assert.deepEqual(p.log.seeks.at(-1), [0, 2.0], 'at its start');
+  assert.equal(listens.length, 2, 'keys don’t play');
   delete globalThis.document;
 });
 
-test('panel: Return on a strong spot opens the field in its place holding the guess; Return writes it in', () => {
+test('panel: Return on a mark opens the field in its place, empty; Return writes it in', () => {
   const edit = { cuts: [], words: { 1: words, 2: [] } };
   const p = panel(() => edit, undefined, hearing);
   const [a] = marksOf(p.box);
@@ -543,9 +531,10 @@ test('panel: Return on a strong spot opens the field in its place holding the gu
   p.t.write(null);
   const field = fieldIn(p.box);
   assert.ok(field, 'a field opens');
-  assert.equal(field.textContent, 'ale to');
-  assert.equal(a.parent.children.indexOf(field) + 1, a.parent.children.indexOf(a), 'in the spot’s place');
+  assert.equal(field.textContent, '', 'no guess');
+  assert.equal(a.parent.children.indexOf(field) + 1, a.parent.children.indexOf(a), 'in the mark’s place');
   assert.ok(a.classes.has('hidden'));
+  field.textContent = 'ale to';
   enter(field);
   const [id, w, label] = p.log.fixes.at(-1);
   assert.equal(id, 1);
@@ -561,9 +550,9 @@ test('panel: a cut spot is struck like a word', () => {
   const p = panel(() => edit, undefined, hearing);
   edit = { ...edit, cuts: [you(2.0, 2.4)] };
   p.t.paintCuts();
-  const [a, b] = marksOf(p.box);
+  const [a] = marksOf(p.box);
   assert.match(a.className, /line-through/);
-  assert.match(a.attrs['aria-label'], /Cut\. Backspace restores\.$/);
-  assert.doesNotMatch(b.className, /line-through/);
+  assert.equal(a.attrs['aria-label'], 'Missed speech, cut');
+  assert.equal(a.title, 'Missed speech · Cut · 00:02 · Backspace brings it back');
   delete globalThis.document;
 });

@@ -511,7 +511,7 @@ test('unheard block: the guess is its italic label only at word zoom and only wh
 test('unheard spot selected on the strip + ⌫ cuts it with the word rule', () => {
   const spot = { s: 1.3, e: 2.1 };
   const r = toggleSelection([], { part: 1, ...spot, unheard: true }, said, { 1: 5 });
-  assert.equal(r.label, 'Cut 0.8 s unheard');
+  assert.equal(r.label, 'Cut 0.8 s');
 });
 
 // ---------- player.js against a fake <video> ----------

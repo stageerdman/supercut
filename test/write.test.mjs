@@ -187,7 +187,7 @@ test('menuFor: words, unheard, a pause or range, a cut — Cut becomes Restore w
   assert.deepEqual(words.map((i) => i.text ?? '—'), ['Fix Text', 'Cut', '—', 'Remove Text']);
   assert.deepEqual(words.map((i) => i.accelerator ?? ''), ['Enter', 'Backspace', '', '']);
   assert.equal(menuFor({ s: 0, e: 1, words: true }, { words: true, restore: true })[1].text, 'Restore');
-  assert.deepEqual(menuFor({ s: 0, e: 1, unheard: true }).map((i) => i.text), ['Write What’s Said…', 'Cut']);
+  assert.deepEqual(menuFor({ s: 0, e: 1, unheard: true }).map((i) => i.text), ['Fix Text', 'Cut']);
   assert.deepEqual(menuFor({ s: 0, e: 1, pause: true }).map((i) => i.text), ['Write Words Here…', 'Cut']);
   assert.deepEqual(menuFor({ s: 0, e: 1 }, { restore: true }).map((i) => i.text), ['Write Words Here…', 'Restore']);
   assert.deepEqual(ids(menuFor({ s: 0, e: 1, cut: true }, { words: true })), ['toggle']);

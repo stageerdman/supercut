@@ -9,77 +9,42 @@ import { cutAt, cutsOf, isCut } from './cuts.js';
 import { wordsIn, wordSelection } from './selection.js';
 import { openFixField } from './fix-field.js';
 import { writeTarget, writeWords } from './fix.js';
-import { unheard, spots } from './unheard.js';
+import { unheard, spots, markTitle, markLabel } from './unheard.js';
 import { createFollow, followTarget } from './follow.js';
 import { blocksOf } from './blocks.js';
 import { findMatches, firstFrom, stepMatch } from './search.js';
 import { NOTE_RGB, noteName } from './note-view.js';
+import { cutTitle, wordLabel } from './word-text.js';
 
-export { isCut };
-
-/** Pure: a word's hover text. Magic's cuts say why. Tested in test/ui.test.mjs. */
-export function cutTitle(cut, s) {
-  if (!cut) return clock(s);
-  return `${cut.by === 'magic' ? `Magic Cut: ${cut.reason}` : `Cut · ${clock(s)}`} · Backspace brings it back`;
-}
-
-/** Pure: a word's spoken name, with its state. "gonna, cut by Magic". */
-export const wordLabel = (w, cut) => (!cut ? w : cut.by === 'magic' ? `${w}, cut by Magic` : `${w}, cut`);
+export { isCut, cutTitle, wordLabel };
 
 /**
  * Pure: a word's classes. A cut keeps its strike when lit; the strike's colour says who cut it.
  * `match`: 0 none, 1 a search match, 2 the current one (design/transcript-panel.md § Search).
  */
-export function wordClass({ cut, lit, selected, match = 0 }) {
+export function wordClass(state) {
+  return `cursor-pointer rounded ${stateClass(state)}`;
+}
+
+/** The states a word and a mark share: hover, selected, search match, lit, cut. */
+function stateClass({ cut, lit, selected, match = 0 }) {
   return [
-    'cursor-pointer rounded',
     match === 2 ? 'bg-accent/35' : selected ? 'bg-accent/20' : match ? 'bg-white/14' : 'hover:bg-raised',
     lit ? 'text-accent' : cut && 'text-text-secondary',
     cut && `line-through decoration-2 ${cut.by === 'magic' ? 'decoration-accent' : 'decoration-text-secondary'}`,
   ].filter(Boolean).join(' ');
 }
 
+const MARK = 'inline-flex h-[18px] items-center align-middle rounded-[9px] border border-solid border-text-secondary/40 px-1.5 text-[11px] font-medium cursor-pointer contrast-more:border-[1.5px] contrast-more:border-text-secondary';
+
 /**
- * Pure: an unheard spot's classes (design/unrecognised-words.md § Look). Faint: a quiet `…` like punctuation, with a
- * 24 px hit area. Strong: the dotted pill; a guess in it is italic. Selected, lit and cut read as on words.
- * Faint is 80 % textSecondary: 60 % fails 4.5:1 on surface (tested in test/transcript.test.mjs).
+ * Pure: a missed-speech mark's classes (design/unrecognised-words-cuts.md § APPROVED final spec): an outlined
+ * capsule, its label textSecondary, with the word states. Tested in test/transcript.test.mjs.
  */
-export function markClass({ strong, guess, cut, lit, selected }) {
-  return [
-    strong
-      ? `inline-flex h-[18px] items-center rounded-[9px] border border-dotted px-1.5 text-[11px] align-middle contrast-more:border-solid contrast-more:border-[1.5px] ${lit ? 'border-accent' : 'border-text-secondary/60'}`
-      : 'inline-block min-w-[24px] min-h-[18px] text-center rounded',
-    'cursor-pointer',
-    guess && strong && 'italic',
-    lit ? 'text-accent' : strong ? 'text-text-secondary' : 'text-text-secondary/80 contrast-more:text-text-secondary',
-    selected ? 'bg-accent/20' : 'hover:bg-raised',
-    cut && `line-through decoration-2 ${cut.by === 'magic' ? 'decoration-accent' : 'decoration-text-secondary'}`,
-  ].filter(Boolean).join(' ');
-}
+export const markClass = (state) => `${MARK}${state.lit ? '' : ' text-text-secondary'} ${stateClass(state)}`;
 
-const GUESS_CHARS = 24;
-const secs = (spot) => (spot.e - spot.s).toFixed(1);
-
-/** Pure: what a spot shows. Strong with a guess: the guess (cut to 24 characters); else `…`. */
-export const markText = (spot) =>
-  spot.strong && spot.guess ? (spot.guess.length > GUESS_CHARS ? `${spot.guess.slice(0, GUESS_CHARS).trimEnd()}…` : spot.guess) : '…';
-
-/** Pure: a spot's hover text. */
-export function markTitle(spot, cut) {
-  const base = spot.guess
-    ? `Unheard speech · ${secs(spot)} s · Probably “${spot.guess}” · Return writes it in, Backspace cuts it`
-    : `Unheard speech · ${secs(spot)} s · Type what was said, or Backspace to cut it`;
-  return cut ? `${cut.by === 'magic' ? `Magic Cut: ${cut.reason}` : 'Cut'} · Unheard speech · ${secs(spot)} s · Backspace brings it back` : base;
-}
-
-/** Pure: a spot's spoken name. "Unheard speech, 1.4 seconds, at 4:12, probably “ale to”. Return writes it in, …" */
-export function markLabel(spot, cut) {
-  const at = `${secs(spot)} seconds, at ${clock(spot.s)}`;
-  const name = spot.strong
-    ? `Unheard speech, ${at}${spot.guess ? `, probably “${spot.guess}”` : ''}. Return writes it in, Backspace cuts it.`
-    : `Possibly unheard speech, ${at}.`;
-  return cut ? `${name} Cut. Backspace restores.` : name;
-}
+/** Pure: what a mark says. */
+export const markText = () => 'missed';
 
 /**
  * Pure: where each spot sits among the words: [{ before: k }] (before word k) or [{ after: k }] (at the end of word
@@ -153,6 +118,8 @@ const reduceMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: red
  *   onView: the stretch of the video on screen changed (for the rail, rail.js)
  *   onMenu: right-click (or ⇧F10) on the words; the selection is already what was clicked (context-menu.js)
  *   notes?: () => Array (the edit's notes, notes.js), onNote?: (id, {focus, seek?}) => void: a note's mark was clicked
+ *   onListen?: (i, s, again) => void: a missed-speech mark starting at `s` was clicked: play from just before it, or
+ *   (again: it was already selected) play/pause
  */
 export function createTranscript(box, panel, o) {
   let parts = []; // [{ id, i, words, spans }] of the parts with a transcript
@@ -208,7 +175,7 @@ export function createTranscript(box, panel, o) {
         return;
       }
       const { words, speech, seconds, heard } = p.transcript;
-      const found = spots(speech, words, heard ?? undefined);
+      const found = spots(speech, words, heard ?? undefined).filter((spot) => spot.strong);
       if (!words.length && !found.length) section.append(el('p', 'text-text-secondary', 'No speech found.'));
       const spans = [], paras = [], lastOfBlock = new Set();
       for (const { from, to } of blocksOf(words)) {
@@ -232,15 +199,15 @@ export function createTranscript(box, panel, o) {
         block.append(time, para);
         section.append(block);
       }
-      // Unheard spots, in time order among the words (design/unrecognised-words.md § Look).
+      // Missed speech, in time order among the words (design/unrecognised-words-cuts.md § APPROVED final spec).
       const marks = found.map((spot, j) => {
         const span = el('span', '', markText(spot));
         span.id = `u-${p.id}-${j}`;
         span.dataset.id = p.id;
         span.dataset.u = j;
-        span.setAttribute('role', 'option');
+        span.setAttribute('role', 'option'); // an item of the words' listbox, like a word
         span.setAttribute('aria-selected', 'false');
-        span.state = { cut: null, lit: false, selected: false, strong: spot.strong, guess: spot.guess ?? null };
+        span.state = { cut: null, lit: false, selected: false };
         return { span, spot };
       });
       let tail = null; // where marks with no word after them go when there are no words
@@ -360,6 +327,14 @@ export function createTranscript(box, panel, o) {
     scrollTo(span, false);
   }
 
+  /** A click on a mark: select it and play from a second before it; on the selected mark, play/pause. */
+  function listen(span) {
+    const id = +span.dataset.id, j = +span.dataset.u;
+    const again = span.state.selected;
+    if (!again) chooseMark(id, j, false);
+    o.onListen?.(partOf(id).i, partOf(id).marks[j].spot.s, again);
+  }
+
   /** Words and spots of a part in time order: [{ k } | { j }] (for ← →). */
   const sequence = (p) => [
     ...p.words.map((w, k) => ({ k, s: w.s })),
@@ -386,7 +361,7 @@ export function createTranscript(box, panel, o) {
     if (!span && !mark) { mine = null; o.onSelect(null); return; } // the space around the words clears the selection
     e.preventDefault(); // no native text selection: the words are the selection
     box.focus({ preventScroll: true });
-    if (mark) return chooseMark(+mark.dataset.id, +mark.dataset.u); // a spot is selected alone (no drag, no ⇧)
+    if (mark) return listen(mark); // a mark is selected alone (no drag, no ⇧)
     const id = +span.dataset.id, k = +span.dataset.i;
     if (e.shiftKey && cursor && cursor.mark == null) choose(cursor.id, cursor.anchor, clampTo(cursor.id, span));
     else {
@@ -468,11 +443,10 @@ export function createTranscript(box, panel, o) {
     if (fixing || !p || sel.cut) return;
     const target = writeTarget(p.words, sel, unheard(p.speech, p.words));
     if (!target) return;
-    let spans = [], place, guess = '';
-    // An unheard spot: the field takes its place, holding its guess (design/unrecognised-words.md § What you do).
+    let spans = [], place;
+    // A mark: the field takes its place, empty (design/unrecognised-words-cuts.md § What you do).
     const mark = sel.unheard ? p.marks.find(({ spot }) => sel.s <= (spot.s + spot.e) / 2 && (spot.s + spot.e) / 2 <= sel.e) : null;
     if (mark && target.insert) {
-      guess = mark.spot.guess ?? '';
       place = (field) => {
         field.classList.add('mr-1');
         mark.span.before(field);
@@ -496,7 +470,7 @@ export function createTranscript(box, panel, o) {
       };
     }
     fixing = openFixField(spans, {
-      text: letter ?? (mark ? guess : spans.map((s) => s.dataset.w).join(' ')),
+      text: letter ?? spans.map((s) => s.dataset.w).join(' '),
       selectAll: letter == null,
       place,
       onDone: (text) => {

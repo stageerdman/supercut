@@ -3,8 +3,10 @@
 // design/unrecognised-words.md (two strengths, the guess). The same rule runs in Rust (src-tauri/src/heard.rs);
 // test/fixtures/unheard-cases.json keeps the two equal. Tested in test/unheard.test.mjs and test/write.test.mjs.
 
+import { cutTitle, wordLabel } from './word-text.js';
+
 export const MIN_UNHEARD = 0.3; // seconds: shorter pieces are word edges running long, not missed speech
-export const STRONG_UNHEARD = 0.8; // seconds: from here a spot is mostly real speech (wiki.md), shown as the pill
+export const STRONG_UNHEARD = 0.8; // seconds: from here a spot is mostly real speech (wiki.md); only these get a mark
 
 const EPS = 1e-9;
 const NONE = Object.freeze([]); // one shared "no heard" so the memo hits when it is left out
@@ -55,3 +57,12 @@ function withStrength({ s, e }, heard) {
   const strong = e - s >= STRONG_UNHEARD - EPS || !!guess;
   return guess ? { s, e, strong, guess } : { s, e, strong };
 }
+
+// The missed-speech mark's text, the same in the transcript and the strip (design/unrecognised-words-cuts.md
+// § APPROVED final spec): the word's hover and name, with "Missed speech" for the word.
+
+/** Pure: a mark's hover text. "Missed speech · 04:12". */
+export const markTitle = (spot, cut) => `Missed speech · ${cutTitle(cut, spot.s)}`;
+
+/** Pure: a mark's spoken name. "Missed speech, cut". */
+export const markLabel = (spot, cut) => wordLabel('Missed speech', cut);

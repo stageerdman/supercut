@@ -27,7 +27,7 @@ function editItems(sel, { words, restore }) {
   if (!sel) return [];
   const toggle = { id: 'toggle', text: restore ? 'Restore' : 'Cut', accelerator: 'Backspace' };
   if (sel.cut) return [{ ...toggle, text: 'Restore' }];
-  if (sel.unheard) return [{ id: 'write', text: 'Write What’s Said…', accelerator: 'Enter' }, toggle];
+  if (sel.unheard) return [{ id: 'write', text: 'Fix Text', accelerator: 'Enter' }, toggle]; // a word's, no text to remove
   if (words) return [{ id: 'write', text: 'Fix Text', accelerator: 'Enter' }, toggle, { separator: true }, { id: 'removeText', text: 'Remove Text' }];
   return [{ id: 'write', text: 'Write Words Here…', accelerator: 'Enter' }, toggle];
 }

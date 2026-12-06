@@ -181,6 +181,7 @@ const transcript = createTranscript($('transcript'), $('transcript-panel'), {
   selection: () => timeline.selection,
   onSelect: (sel) => timeline.select(sel),
   onSeek: (i, t) => { player.show(i, t, player.playing); timeline.reveal(i, t); }, // keeps play/pause
+  onListen: (i, s, again) => listen(i, s, again),
   onFix: (id, words, label) => {
     timeline.clearSelection();
     commit(withWords(history.edit, id, words), label); // one undo step; Magic reads these words next run
@@ -247,6 +248,16 @@ const search = mountSearch(
 function seekTo(i, t) {
   player.show(i, t, player.playing);
   transcript.goTo(i, t);
+  rail.paintHead();
+}
+
+/** A click on a missed-speech mark: play from a second before it; again on the selected one, play/pause. */
+function listen(i, s, again) {
+  if (again) return player.toggle();
+  const t = Math.max(0, s - 1);
+  player.show(i, t, true);
+  transcript.goTo(i, t);
+  timeline.reveal(i, t);
   rail.paintHead();
 }
 $('zoom').oninput = (e) => timeline.zoomTo(e.target.value / 100);
@@ -919,7 +930,7 @@ document.addEventListener('keydown', (e) => {
   // M: a note at the playhead (or over the selection). Before writeKey, so it never opens the fix field.
   if (e.key === 'm' || e.key === 'M') { e.preventDefault(); notes.add(); return; }
   if (sel && !sel.cut && writeKey(e)) { e.preventDefault(); transcript.write(e.key === 'Enter' ? null : e.key); return; }
-  if (e.key === ' ' && !e.target.closest('button, [role=button]')) { e.preventDefault(); player.toggle(); }
+  if (e.key === ' ' && !e.target.closest('button, [role=button]:not([data-unheard])')) { e.preventDefault(); player.toggle(); }
   else if (e.key === 'ArrowLeft' && e.shiftKey) { e.preventDefault(); timeline.grow(-1); }
   else if (e.key === 'ArrowRight' && e.shiftKey) { e.preventDefault(); timeline.grow(1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); stepPlayhead(-bit()); }
