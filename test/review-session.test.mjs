@@ -42,7 +42,7 @@ const verdictsOf = (s) => s.trace().runs[0].verdicts ?? {};
 test('start opens at the first stop and plays its window', () => {
   const s = setup();
   assert.equal(s.session.start(), true);
-  assert.deepEqual(s.shown, [7]);
+  assert.deepEqual(s.shown, [7.5]);
   assert.equal(s.session.view().count, 'Cut 1 of 3');
   assert.equal(s.session.view().removed, '1.0 s cut');
 });
@@ -53,9 +53,9 @@ test('Y records yes with how far in and what was heard, and plays the next stop'
   s.play.at(0, 8.8);
   s.session.yes();
   const v = verdictsOf(s)[0];
-  assert.deepEqual([v.says, v.after, v.heard.length], ['yes', 1.8, 2]);
+  assert.deepEqual([v.says, v.after, v.heard.length], ['yes', 1.3, 2]);
   assert.equal(s.session.at, 1);
-  assert.equal(s.shown.at(-1), 17, 'edited 16 s, past the first cut');
+  assert.equal(s.shown.at(-1), 17.5, 'edited 16 s, past the first cut');
   assert.equal(s.history.edit.cuts.length, 3, 'a Yes changes nothing in the edit');
 });
 
@@ -174,10 +174,10 @@ test('▶ Play replays the clip from its start, as often as wanted, as the edit 
   s.session.start();
   s.play.at(0, 9);
   s.session.replay(); s.session.replay();
-  assert.deepEqual(s.shown, [7, 7, 7]);
+  assert.deepEqual(s.shown, [7.5, 7.5, 7.5]);
   s.history.push({ ...s.history.edit, cuts: s.history.edit.cuts.map((c, i) => (i ? c : { ...c, s: 9 })) }, 'edge');
   s.session.replay();
-  assert.equal(s.shown.at(-1), 6, 'the join moved to 9 s: the clip starts 3 s before it');
+  assert.equal(s.shown.at(-1), 6.5, 'the join moved to 9 s: the clip starts 2.5 s before it');
   assert.deepEqual([s.session.at, verdictsOf(s)], [0, {}]);
 });
 
@@ -190,7 +190,7 @@ test('Space after the clip ended plays it again; before, it pauses', () => {
   s.play.at(0, 7.5); s.play.at(0, 14.5);
   assert.equal(s.play.ended, true);
   s.session.toggle();
-  assert.deepEqual(s.shown, [7, 7]);
+  assert.deepEqual(s.shown, [7.5, 7.5]);
 });
 
 test('every start opens on All cuts, Magic\'s and yours together', () => {
@@ -205,10 +205,10 @@ test('every start opens on All cuts, Magic\'s and yours together', () => {
 });
 
 test("choosing Magic's cuts numbers within the set and starts at its first cut", () => {
-  const cuts = normalize([{ part: 1, s: 5, e: 6, by: 'you' }, ...withMagic([], PROPOSALS, L)], L);
+  const cuts = normalize([{ part: 1, s: 2, e: 3, by: 'you' }, ...withMagic([], PROPOSALS, L)], L);
   const s = setup({ cuts });
   s.session.start();
-  s.session.yes(); // your cut at 5
+  s.session.yes(); // your cut at 2
   s.session.move(1); // on Magic's 20
   assert.equal(s.session.choose('magic'), true);
   assert.deepEqual([s.session.at, s.session.view().count], [0, 'Cut 1 of 3']);
@@ -262,7 +262,7 @@ test("an empty choice can't be picked: Magic's cuts before any Magic run", () =>
 test('the view gives the stretch the timeline frames', () => {
   const s = setup();
   s.session.start();
-  assert.deepEqual(s.session.view().stretch, { i0: 0, t0: 7, i1: 0, t1: 14, seconds: 7, gaps: 0 });
+  assert.deepEqual(s.session.view().stretch, { i0: 0, t0: 7.5, i1: 0, t1: 13.5, seconds: 6, gaps: 0 });
 });
 
 test('undoing the Magic step mid-review keeps review on; the count updates to what is left', () => {
@@ -305,7 +305,7 @@ test('⌫ on your own cut keeps it in the count, checked, until review stops; �
   s.session.start();
   s.session.putBack();
   assert.deepEqual([s.session.view().count, s.session.view().checked], ['Cut 2 of 2', 1]);
-  assert.equal(s.shown.at(-1), 37, 'the first cut is back, so nothing is skipped before it');
+  assert.equal(s.shown.at(-1), 37.5, 'the first cut is back, so nothing is skipped before it');
   s.session.undoLast();
   assert.deepEqual([s.session.at, s.session.view().checked, s.history.edit.cuts.length], [0, 0, 2]);
   s.session.putBack();
