@@ -11,7 +11,8 @@ import { drawTimeline, RULER, STRIP, TRACK, NOTES } from './waveform-view.js';
 import { layoutNotes, clusterPps } from './note-layout.js';
 import { noteLane, fillLane, popIn, createPeek } from './note-view.js';
 import { pauses, pauseCut } from './pauses.js';
-import { pauseView, stripPainter } from './strip-view.js';
+import { pauseView, stripPainter, unheardView, unheardWidth } from './strip-view.js';
+import { spots } from './unheard.js';
 import { startEdgeDrag } from './edge-drag.js';
 import { snap, snapTargets } from './snap.js';
 import { createSnapGuide } from './snap-guide.js';
@@ -29,6 +30,7 @@ const LABEL_FONT = '11px -apple-system, BlinkMacSystemFont, system-ui, sans-seri
  * @param {HTMLElement} root  the scrolling box
  * @param {{parts: () => Array<{id:number,name:string,duration:number}>, cuts: () => Array, words: (id:number) => Array,
  *   speech?: (id:number) => (Array<{s:number,e:number}>|undefined),
+ *   heard?: (id:number) => (Array<{s:number,e:number,text:string}>|undefined),
  *   waveform: (id:number) => ({perSecond:number,peaks:number[]}|undefined), lengths: () => object,
  *   playhead: () => ({i:number,t:number}), current: () => number, max: number,
  *   onSeek: (i:number, t:number) => void, onLive: (cuts:Array|null) => void, onCommit: (cuts:Array, label:string) => void,
@@ -138,6 +140,11 @@ export function createTimeline(root, o) {
         const p = ps[+n.dataset.pause];
         if (p) place(n, p.s, p.e, 2);
       }
+      const us = spotsOf(i);
+      for (const n of lanes[i].querySelectorAll('[data-unheard]')) {
+        const u = us[+n.dataset.unheard];
+        if (u) { n.style.left = `${u.s * pps}px`; n.style.width = `${unheardWidth(u, (u.e - u.s) * pps)}px`; }
+      }
     });
     if (extra()) { const last = boxes.at(-1); frames.at(-1).style.left = `${last.x + last.w + GAP}px`; }
     paintSelection();
@@ -173,19 +180,28 @@ export function createTimeline(root, o) {
     return l;
   }
 
-  /** A part's transcript strip lane: holds its pause blocks (the words are on the canvas). */
+  /** A part's transcript strip lane: holds its pause and unheard blocks, in time order (the words are on the canvas). */
   function lane(box, i) {
     const l = el('div', 'absolute');
     l.style.cssText = `left:${box.x}px;width:${box.w}px;top:${STRIP.top}px;height:${STRIP.h}px`;
     l.dataset.lane = i;
     l.setAttribute('role', 'group');
-    l.setAttribute('aria-label', `Pauses in part ${i + 1}`);
+    l.setAttribute('aria-label', `Pauses and unheard speech in part ${i + 1}`);
     return l;
   }
 
   /** A part's pauses: the silences between the audio's speech runs; words (fixes included) when it has none. */
   const pausesFor = (box) => pauses(o.speech?.(box.id) ?? o.words(box.id), o.lengths()[box.id] ?? box.len);
   const pausesOf = (i) => pausesFor(boxes[i]);
+
+  /** A part's unheard spots (design/unrecognised-words.md): speech the words don't cover, faint or strong. */
+  const spotsFor = (box) => spots(o.speech?.(box.id), o.words(box.id), o.heard?.(box.id) ?? undefined);
+  const spotsOf = (i) => spotsFor(boxes[i]);
+  /** The spots drawn on the strip now (wide enough at this zoom, not all under a cut), each with its own index. */
+  const shownSpots = (box, cuts = o.cuts()) => spotsFor(box).flatMap((u, k) =>
+    (unheardWidth(u, (u.e - u.s) * pps) && !pauseCut(u, box.id, cuts) ? [{ u, k }] : []));
+  /** What word labels can't run into: the pause blocks and the drawn unheard blocks. */
+  const obstacles = (box) => [...pausesFor(box), ...shownSpots(box).map(({ u }) => u)];
 
   function addSlot() {
     const last = boxes.at(-1);
@@ -201,6 +217,7 @@ export function createTimeline(root, o) {
   const same = (part, r) => selection?.part === part && Math.abs(selection.s - r.s) < EPS && Math.abs(selection.e - r.e) < EPS;
   const isSelected = (c) => selection?.cut && same(c.part, c);
   const isPause = (part, p) => selection?.pause && same(part, p);
+  const isUnheard = (part, u) => selection?.unheard && same(part, u);
 
   /** Repaint the cuts (in place: layout and scroll stay). Call after any change to `cuts()`. */
   function paintCuts() {
@@ -221,9 +238,16 @@ export function createTimeline(root, o) {
       if (!mine.some((c) => c.s <= EPS)) layer.append(edgeHandle('s', 0, 'you', true));
       if (parts[i].duration && !mine.some((c) => c.e >= box.len - EPS)) layer.append(edgeHandle('e', box.len, 'you', true));
       // A pause all inside a cut is under its block: not drawn, not a Tab stop. (Index k stays the pause's own.)
-      lanes[i].replaceChildren(...pausesOf(i).flatMap((p, k) => (pauseCut(p, box.id, cuts) ? [] : [pauseView(p, {
-        left: p.s * pps, width: (p.e - p.s) * pps, index: k, selected: isPause(box.id, p),
-      })])));
+      // Unheard blocks the same way; a faint one too narrow to see isn't drawn either. Tab goes in time order.
+      const words = strip.level() === 'words';
+      lanes[i].replaceChildren(...[
+        ...pausesOf(i).flatMap((p, k) => (pauseCut(p, box.id, cuts) ? [] : [{ s: p.s, n: pauseView(p, {
+          left: p.s * pps, width: (p.e - p.s) * pps, index: k, selected: isPause(box.id, p),
+        }) }])),
+        ...shownSpots(box, cuts).map(({ u, k }) => ({ s: u.s, n: unheardView(u, {
+          left: u.s * pps, width: (u.e - u.s) * pps, index: k, selected: isUnheard(box.id, u), words, measure: measureLabel,
+        }) })),
+      ].sort((a, b) => a.s - b.s).map((x) => x.n));
       const n = mine.length;
       f.setAttribute('aria-label', `Part ${i + 1}, ${parts[i].name}, ${clock(box.len)}, ${n} cut${n === 1 ? '' : 's'}`);
     });
@@ -356,7 +380,7 @@ export function createTimeline(root, o) {
       canvas.style.height = `${HEIGHT}px`;
       const fading = drawTimeline(canvas, {
         boxes, scroll: root.scrollLeft, width, height: HEIGHT, pps, waveforms: o.waveform, words: o.words, cuts: o.cuts(),
-        pauses: pausesFor, strip,
+        pauses: obstacles, strip,
       });
       if (fading && globalThis.requestAnimationFrame) draw(); // the next frame of a word fade
     };
@@ -447,11 +471,16 @@ export function createTimeline(root, o) {
     }
     const edge = e.target.closest('[data-edge]');
     const pauseEl = e.target.closest('[data-pause]');
+    const spotEl = e.target.closest('[data-unheard]');
     const cutEl = e.target.closest('[data-cut]');
     if (pauseEl) {
       const i = +pauseEl.closest('[data-lane]').dataset.lane;
       const p = pausesOf(i)[+pauseEl.dataset.pause];
       drag = { kind: 'press', x0: x, i, t0: p.s, pause: { part: boxes[i].id, s: p.s, e: p.e, pause: true } };
+    } else if (spotEl) { // selects the spot (⌫ cuts it, Return writes it in); the playhead goes to its start
+      const i = +spotEl.closest('[data-lane]').dataset.lane;
+      const u = spotsOf(i)[+spotEl.dataset.unheard];
+      drag = { kind: 'press', x0: x, i, t0: u.s, pause: { part: boxes[i].id, s: u.s, e: u.e, unheard: true } };
     } else if (edge) {
       drag = { kind: 'edge', ...edgeGesture(edge) };
       o.onDragStart();
@@ -515,6 +544,11 @@ export function createTimeline(root, o) {
       const lane = +pauseEl.closest('[data-lane]').dataset.lane;
       const p = pausesOf(lane)[+pauseEl.dataset.pause];
       if (p) next = { part: boxes[lane].id, s: p.s, e: p.e, pause: true };
+    } else if (e.target.closest('[data-unheard]')) {
+      const spotEl = e.target.closest('[data-unheard]');
+      const lane = +spotEl.closest('[data-lane]').dataset.lane;
+      const u = spotsOf(lane)[+spotEl.dataset.unheard];
+      if (u) next = { part: boxes[lane].id, s: u.s, e: u.e, unheard: true };
     } else if (cutEl) {
       const c = o.cuts()[+cutEl.dataset.cut];
       if (c) next = { part: c.part, s: c.s, e: c.e, cut: true };
@@ -592,6 +626,11 @@ export function createTimeline(root, o) {
     if (e.target.dataset?.pause != null) { // Tab onto a pause selects it: ⌫ cuts it
       const i = +e.target.closest('[data-lane]').dataset.lane, p = pausesOf(i)[+e.target.dataset.pause];
       if (p && !isPause(boxes[i].id, p)) setSelection({ part: boxes[i].id, s: p.s, e: p.e, pause: true });
+      return;
+    }
+    if (e.target.dataset?.unheard != null) { // Tab onto an unheard spot selects it: ⌫ cuts it, Return writes it in
+      const i = +e.target.closest('[data-lane]').dataset.lane, u = spotsOf(i)[+e.target.dataset.unheard];
+      if (u && !isUnheard(boxes[i].id, u)) setSelection({ part: boxes[i].id, s: u.s, e: u.e, unheard: true });
       return;
     }
     if (e.target.dataset?.cut == null) return;

@@ -152,6 +152,7 @@ const timeline = createTimeline($('timeline'), {
   cuts: cutsNow,
   words: (id) => history.edit.words[id] ?? [],
   speech: (id) => parts.find((p) => p.id === id)?.transcript?.speech, // the audio's talking: pauses come from it
+  heard: (id) => parts.find((p) => p.id === id)?.transcript?.heard, // the second listen's guesses for unheard spots
   waveform: (id) => waveforms.get(id),
   lengths,
   playhead: () => ({ i: player.current, t: player.time }),
