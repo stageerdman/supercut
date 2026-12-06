@@ -5,8 +5,10 @@
 - `npm run updates:setup` — once: writes `https://magiccut.erdman.xyz/latest.json` into
   `plugins.updater.endpoints` in `tauri.conf.json` (commit it).
 - `npm run release -- 0.1.1 --notes "…"` — bumps the version in `tauri.conf.json`, `Cargo.toml`, `package.json`,
-  builds, signs, and deploys the Worker `magic-cut-updates` with every file in one `wrangler deploy`. Commit the
-  version files (and `Cargo.lock`) after.
+  builds, signs, and deploys the Worker `magic-cut-updates` with every file in one `wrangler deploy`, and leaves
+  `dist/MagicCut_<v>.dmg` + `dist/FIRST-OPEN.txt` to share. Commit the version files (`Cargo.lock`,
+  `package-lock.json` too) after. Then `check-shared-dmg.js <v>` (updates/2026-12-06 CHECK FOR UPDATES IN SETTINGS)
+  proves the live DMG installs cleanly and the app sees the feed.
 - `--local http://localhost:3277` stages instead of uploading, for a manifest served locally; `e2e-local-update.js`
   in this folder runs an old build against it. `e2e-cloudflare-update.js <newer>` runs the installed app against the
   live site.

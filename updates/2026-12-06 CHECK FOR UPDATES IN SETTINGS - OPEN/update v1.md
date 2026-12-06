@@ -44,6 +44,12 @@ the toolbar pill and the section share one state, so a download started in eithe
 - [x] Phase 4 — `e2e-check-now.js` (this folder) PASS on 2026-12-06: release 0.1.16 run with `--check-for-updates`
   and nothing listening exited 1 with "Couldn't update Magic Cut. Check your internet connection and try again. (…)",
   app unchanged; then served 0.1.17 locally, it printed `{"version":"0.1.17",…}`, exited 0, Info.plist reads 0.1.17.
+- [x] Phase 5 — Shipped **0.1.17** live (2026-12-06): `npm run release -- 0.1.17` deployed it to
+  https://magiccut.erdman.xyz (latest.json, `MagicCut.dmg`, `FIRST-OPEN.txt`); every installed app finds it on its
+  next look or a Settings check. The DMG to share is also left in `dist/MagicCut_0.1.17.dmg` beside
+  `dist/FIRST-OPEN.txt` (the release now does this itself). `check-shared-dmg.js 0.1.17` (this folder) PASS: the live
+  DMG matches the local one byte for byte, the app copied from it into a clean folder passes codesign, reads 0.1.17,
+  stays open with its window, and its `--check-for-updates` reaches the live feed and prints `null` (up to date).
 
 ## Decisions
 - The background download at launch stays (Pixel's call in the DMG update). The manual check only reports; if the
