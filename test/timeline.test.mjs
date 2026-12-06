@@ -10,7 +10,8 @@ import { cutLabel, cutHover, edgeText, cutView, MIN_W } from '../src/ui/cut-view
 import { bars, ticks } from '../src/ui/waveform-view.js';
 import { toggleRange, isCut } from '../src/ui/cuts.js';
 import { pauses, pauseCut, MIN_PAUSE } from '../src/ui/pauses.js';
-import { pauseView, pauseLabel, unheardView, unheardWidth, unheardText, unheardLabel } from '../src/ui/strip-view.js';
+import { pauseView, pauseLabel, unheardView, unheardWidth, markTone } from '../src/ui/strip-view.js';
+import { markTitle, markLabel } from '../src/ui/unheard.js';
 import { toggleSelection } from '../src/ui/selection.js';
 import { FRAME } from '../src/ui/bit.js';
 import { QUIET, SEEK_LAG } from '../src/ui/twin-sync.js';
@@ -463,48 +464,59 @@ test('pause view: grey block with its length, selectable by Tab, says what ⌫ d
   delete globalThis.document;
 });
 
-// ---------- strip-view.js: unheard blocks (design/unrecognised-words.md § Timeline strip) ----------
+// ---------- strip-view.js: the missed-speech mark (design/unrecognised-words-cuts.md § APPROVED final spec) ----------
 
-test('unheard block: faint is a quiet dotted outline with no glyph, drawn only from 3 pt; strong never vanishes', () => {
+test('missed mark: a solid outlined block, no fill, \'missed\' from 44 pt, the shared hover and name', () => {
   globalThis.document = fakeDocument();
-  const faint = { s: 10, e: 10.5, strong: false };
-  const strong = { s: 20, e: 21.4, strong: true };
-  assert.equal(unheardWidth(faint, 2.9), 0, 'faint and narrow: not drawn');
-  assert.equal(unheardWidth(faint, 3), 3);
-  assert.equal(unheardWidth(strong, 0.5), 2, 'strong: at least 2 pt');
-  const f = unheardView(faint, { left: 5, width: 40, selected: false, index: 3 });
-  assert.equal(f.textContent, '', 'faint: no glyph, even when wide');
-  assert.equal(f.dataset.unheard, 3);
-  assert.equal(f.tabIndex, 0);
-  assert.equal(f.attrs.role, 'button');
-  assert.match(f.className, /border-dotted/);
-  assert.match(f.style.cssText, /border-color:rgba\(242, 242, 243, 0\.3\)/, 'faint at text 30 %');
-  assert.doesNotMatch(f.style.cssText, /background/, 'never filled: silence is the filled block');
-  assert.equal(f.attrs['aria-label'], 'Possibly unheard speech, 0.5 seconds, at 0:10.0.');
-  const s = unheardView(strong, { left: 5, width: 30, selected: true, index: 0 });
-  assert.equal(s.textContent, '…', 'strong ≥ 20 pt: …');
-  assert.match(s.style.cssText, /0\.55\)/, 'strong at text 55 %');
-  assert.match(s.className, /ring-accent/, 'selected');
-  assert.equal(unheardView(strong, { left: 0, width: 12, selected: false, index: 0 }).textContent, '', 'strong < 20 pt: no glyph');
-  assert.equal(s.attrs['aria-label'], 'Unheard speech, 1.4 seconds, at 0:20.0. Return writes it in, Backspace cuts it.');
+  const spot = { s: 20, e: 21.4, strong: true, guess: 'ale to' };
+  const n = unheardView(spot, { left: 5, width: 44, selected: false, index: 3 });
+  assert.equal(n.textContent, 'missed', 'never the guess');
+  assert.equal(n.dataset.unheard, 3);
+  assert.equal(n.tabIndex, 0);
+  assert.equal(n.attrs.role, 'button');
+  assert.match(n.className, /border-solid border-text-secondary\/40/);
+  assert.match(n.className, /text-\[11px\] font-medium/);
+  assert.match(n.className, /hover:bg-raised/);
+  assert.match(n.className, /text-text-secondary/);
+  assert.doesNotMatch(n.className, /dotted|italic/);
+  assert.doesNotMatch(n.style.cssText, /background/, 'no fill');
+  assert.equal(n.style.cssText, 'left:5px;width:44px');
+  assert.equal(n.attrs['aria-label'], markLabel(spot));
+  assert.equal(n.title, markTitle(spot));
+  assert.equal(n.title, 'Missed speech · 00:20');
+  assert.equal(unheardView(spot, { left: 0, width: 43, selected: false, index: 0 }).textContent, '', 'narrower: outline only');
   delete globalThis.document;
 });
 
-test('unheard block: the guess is its italic label only at word zoom and only when it fits', () => {
+test('missed mark: selected, lit and cut states as a word\'s', () => {
   globalThis.document = fakeDocument();
-  const spot = { s: 20, e: 21.4, strong: true, guess: 'ale to' };
-  const measure = (t) => t.length * 6; // "ale to" = 36
-  assert.deepEqual(unheardText(spot, { width: 50, words: true, measure }), { text: 'ale to', guess: true });
-  assert.deepEqual(unheardText(spot, { width: 40, words: true, measure }), { text: '…', guess: false }, 'too narrow: …');
-  assert.deepEqual(unheardText(spot, { width: 50, words: false, measure }), { text: '…', guess: false }, 'no words at this zoom: …');
-  assert.deepEqual(unheardText({ ...spot, strong: false }, { width: 90, words: true, measure }), { text: '', guess: false });
-  const n = unheardView(spot, { left: 0, width: 50, selected: false, index: 1, words: true, measure });
-  assert.equal(n.textContent, 'ale to');
-  assert.match(n.className, /italic/);
-  assert.match(n.style.cssText, /color:rgba\(242, 242, 243, 0\.7\)/, 'guess at text 70 %');
-  assert.equal(n.attrs['aria-label'], 'Unheard speech, 1.4 seconds, at 0:20.0, probably “ale to”. Return writes it in, Backspace cuts it.');
-  assert.match(n.title, /Probably “ale to”/);
-  assert.equal(unheardLabel(spot, { by: 'you' }).endsWith('Cut. Backspace restores.'), true);
+  const spot = { s: 20, e: 21.4, strong: true };
+  const sel = unheardView(spot, { left: 0, width: 60, selected: true, index: 0 });
+  assert.match(sel.className, /bg-accent\/20/);
+  assert.doesNotMatch(sel.className, /hover:bg-raised/);
+  const lit = unheardView(spot, { left: 0, width: 60, selected: false, index: 0, lit: true });
+  assert.match(lit.className, /text-accent/);
+  assert.doesNotMatch(lit.className, /text-text-secondary/);
+  assert.equal(markTone(true), 'text-accent');
+  assert.equal(markTone(false), 'text-text-secondary');
+  const cut = { by: 'you', s: 19, e: 22 };
+  const c = unheardView(spot, { left: 0, width: 60, selected: false, index: 0, cut });
+  assert.equal(c.title, markTitle(spot, cut));
+  assert.equal(c.attrs['aria-label'], markLabel(spot, cut));
+  delete globalThis.document;
+});
+
+test('missed mark: at least 2 pt wide; under 24 pt an invisible 24 pt hit area, centred', () => {
+  globalThis.document = fakeDocument();
+  assert.equal(unheardWidth(0.5), 2);
+  assert.equal(unheardWidth(30), 30);
+  const spot = { s: 20, e: 20.9, strong: true };
+  const thin = unheardView(spot, { left: 0, width: 0.5, selected: false, index: 0 });
+  assert.match(thin.style.cssText, /width:2px/);
+  const hit = thin.children[0];
+  assert.equal(hit.style.cssText, 'left:-11px;width:24px');
+  assert.ok(!hit.textContent, 'invisible');
+  assert.equal(unheardView(spot, { left: 0, width: 24, selected: false, index: 0 }).children.length, 0, 'wide enough: no hit area');
   delete globalThis.document;
 });
 

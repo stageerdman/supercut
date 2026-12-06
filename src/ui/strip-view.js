@@ -5,6 +5,7 @@
 import { el } from './dom.js';
 import { at } from './cut-view.js';
 import { secondsPerWord, levelFor, layoutLabels } from './word-levels.js';
+import { markTitle, markLabel } from './unheard.js';
 
 export const STRIP = { top: 32, h: 20 };
 const TEXT = '242, 242, 243';
@@ -113,59 +114,41 @@ export function pauseView(p, { left, width, selected, index }) {
   return n;
 }
 
-// ---------- Unheard spots (design/unrecognised-words.md § Timeline strip) ----------
+// ---------- Missed speech (design/unrecognised-words-cuts.md § APPROVED final spec, Timeline strip) ----------
 
-export const FAINT_MIN = 3; // a faint block narrower than this isn't drawn (zoomed out it would be grey dust)
-const DOTS_W = 20; // a strong block this wide shows `…`
-const GUESS_PAD = 8; // the guess sits inside the block with this much room in all
+const MISSED_W = 44; // a block this wide says `missed`
+const HIT_W = 24; // a thinner block gets an invisible hit area this wide, centred
 
-/** A spot's block width on screen, or 0 when it isn't drawn (faint and narrower than FAINT_MIN). */
-export const unheardWidth = (spot, width) => (spot.strong ? Math.max(2, width) : width >= FAINT_MIN ? width : 0);
+/** A mark's block width on screen: never thinner than 2 px. */
+export const unheardWidth = (width) => Math.max(2, width);
 
-/** What VoiceOver reads for a spot on the strip (the same names as in the transcript). */
-export function unheardLabel(spot, cut) {
-  const where = `${spoken(spot)}, at ${at(spot.s)}`;
-  const name = spot.strong
-    ? `Unheard speech, ${where}${spot.guess ? `, probably “${spot.guess}”` : ''}. Return writes it in, Backspace cuts it.`
-    : `Possibly unheard speech, ${where}.`;
-  return cut ? `${name} Cut. Backspace restores.` : name;
-}
+/** Pure: the mark's label colour class. Lit while the playhead is inside it. */
+export const markTone = (lit) => (lit ? 'text-accent' : 'text-text-secondary');
 
 /**
- * What a block shows: the guess (italic) when words are shown and it fits, else `…` on a strong block ≥ 20 pt, else
- * nothing. Faint blocks never show a glyph.
- * @param {{strong:boolean, guess?:string}} spot
- * @param {{width:number, words:boolean, measure:(t:string)=>number}} o
+ * One missed-speech mark in its part's strip lane: an outlined block, no fill, `missed` inside when it fits.
+ * Only strong spots get one (timeline.js). Selectable like a pause: click, Tab, ⌫ cuts it with the word rule.
+ * @param {{s:number,e:number}} spot
+ * @param {{left:number, width:number, selected:boolean, index:number, lit?:boolean, cut?:object}} o
  */
-export function unheardText(spot, { width, words, measure }) {
-  if (!spot.strong) return { text: '', guess: false };
-  if (words && spot.guess && measure(spot.guess) <= width - GUESS_PAD) return { text: spot.guess, guess: true };
-  return { text: width >= DOTS_W ? '…' : '', guess: false };
-}
-
-/**
- * One unheard spot in its part's strip lane: a dotted outline, never filled (silence is the filled block). Faint at
- * `text` 30 %, strong at 55 %. Selectable like a pause: click, Tab, ⌫ cuts it with the word rule.
- * @param {{s:number,e:number,strong:boolean,guess?:string}} spot
- * @param {{left:number, width:number, selected:boolean, index:number, words?:boolean, measure?:(t:string)=>number, cut?:object}} o
- */
-export function unheardView(spot, { left, width, selected, index, words = false, measure = (t) => t.length * 6, cut }) {
-  const w = unheardWidth(spot, width);
-  const { text, guess } = unheardText(spot, { width: w, words, measure });
+export function unheardView(spot, { left, width, selected, index, lit = false, cut }) {
+  const w = unheardWidth(width);
   const n = el('div', [
-    'absolute inset-y-0.5 z-[2] flex items-center justify-center overflow-hidden whitespace-nowrap rounded-[3px] border border-dotted',
-    'text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-accent contrast-more:border-solid contrast-more:border-[1.5px]',
-    guess ? 'italic' : '', selected ? 'ring-[1.5px] ring-accent' : '',
-  ].filter(Boolean).join(' '), text);
-  const a = spot.strong ? 0.55 : 0.3;
-  n.style.cssText = `left:${left}px;width:${w}px;border-color:rgba(${TEXT}, ${a});color:rgba(${TEXT}, ${guess ? 0.7 : 0.55})`;
+    'absolute inset-y-0.5 z-[2] flex items-center justify-center whitespace-nowrap rounded-[3px]',
+    'border border-solid border-text-secondary/40 text-[11px] font-medium outline-none',
+    'focus-visible:ring-2 focus-visible:ring-accent contrast-more:border-[1.5px] contrast-more:border-text-secondary',
+    selected ? 'bg-accent/20' : 'hover:bg-raised', markTone(lit),
+  ].join(' '), w >= MISSED_W ? 'missed' : '');
+  n.style.cssText = `left:${left}px;width:${w}px`;
+  if (w < HIT_W) { // invisible, centred: a thin mark is still easy to click
+    const hit = el('div', 'absolute inset-y-0');
+    hit.style.cssText = `left:${(w - HIT_W) / 2}px;width:${HIT_W}px`;
+    n.append(hit);
+  }
   n.tabIndex = 0;
   n.dataset.unheard = index;
   n.setAttribute('role', 'button');
-  n.setAttribute('aria-label', unheardLabel(spot, cut));
-  const secs = (spot.e - spot.s).toFixed(1);
-  n.title = spot.guess
-    ? `Unheard speech · ${secs} s · Probably “${spot.guess}” · Return writes it in, Backspace cuts it`
-    : `Unheard speech · ${secs} s · Type what was said, or Backspace to cut it`;
+  n.setAttribute('aria-label', markLabel(spot, cut));
+  n.title = markTitle(spot, cut);
   return n;
 }

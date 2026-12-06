@@ -159,6 +159,7 @@ const timeline = createTimeline($('timeline'), {
   current: () => player.current,
   max: MAX_PARTS,
   onSeek: (i, t) => seekTo(i, t), // a click or a scrub
+  onListen: (i, s, again) => playMark(i, s, again), // a click on a missed-speech mark
   onLive: (c) => { live = c; paintEdit(); },
   onCommit: (c, label) => { live = null; commit({ ...history.edit, cuts: c }, label); },
   onToggle: () => cutSelection(),
@@ -181,7 +182,7 @@ const transcript = createTranscript($('transcript'), $('transcript-panel'), {
   selection: () => timeline.selection,
   onSelect: (sel) => timeline.select(sel),
   onSeek: (i, t) => { player.show(i, t, player.playing); timeline.reveal(i, t); }, // keeps play/pause
-  onListen: (i, s, again) => listen(i, s, again),
+  onListen: (i, s, again) => playMark(i, s, again),
   onFix: (id, words, label) => {
     timeline.clearSelection();
     commit(withWords(history.edit, id, words), label); // one undo step; Magic reads these words next run
@@ -252,7 +253,7 @@ function seekTo(i, t) {
 }
 
 /** A click on a missed-speech mark: play from a second before it; again on the selected one, play/pause. */
-function listen(i, s, again) {
+function playMark(i, s, again) {
   if (again) return player.toggle();
   const t = Math.max(0, s - 1);
   player.show(i, t, true);

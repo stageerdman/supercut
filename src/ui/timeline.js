@@ -11,7 +11,7 @@ import { drawTimeline, RULER, STRIP, TRACK, NOTES } from './waveform-view.js';
 import { layoutNotes, clusterPps } from './note-layout.js';
 import { noteLane, fillLane, popIn, createPeek } from './note-view.js';
 import { pauses, pauseCut } from './pauses.js';
-import { pauseView, stripPainter, unheardView, unheardWidth } from './strip-view.js';
+import { markTone, pauseView, stripPainter, unheardView, unheardWidth } from './strip-view.js';
 import { spots } from './unheard.js';
 import { startEdgeDrag } from './edge-drag.js';
 import { snap, snapTargets } from './snap.js';
@@ -143,7 +143,7 @@ export function createTimeline(root, o) {
       const us = spotsOf(i);
       for (const n of lanes[i].querySelectorAll('[data-unheard]')) {
         const u = us[+n.dataset.unheard];
-        if (u) { n.style.left = `${u.s * pps}px`; n.style.width = `${unheardWidth(u, (u.e - u.s) * pps)}px`; }
+        if (u) { n.style.left = `${u.s * pps}px`; n.style.width = `${unheardWidth((u.e - u.s) * pps)}px`; }
       }
     });
     if (extra()) { const last = boxes.at(-1); frames.at(-1).style.left = `${last.x + last.w + GAP}px`; }
@@ -197,10 +197,10 @@ export function createTimeline(root, o) {
   /** A part's unheard spots (design/unrecognised-words.md): speech the words don't cover, faint or strong. */
   const spotsFor = (box) => spots(o.speech?.(box.id), o.words(box.id), o.heard?.(box.id) ?? undefined);
   const spotsOf = (i) => spotsFor(boxes[i]);
-  /** The spots drawn on the strip now (wide enough at this zoom, not all under a cut), each with its own index. */
+  /** The spots marked on the strip: strong only, not all under a cut, each with its own index. */
   const shownSpots = (box, cuts = o.cuts()) => spotsFor(box).flatMap((u, k) =>
-    (unheardWidth(u, (u.e - u.s) * pps) && !pauseCut(u, box.id, cuts) ? [{ u, k }] : []));
-  /** What word labels can't run into: the pause blocks and the drawn unheard blocks. */
+    (u.strong && !pauseCut(u, box.id, cuts) ? [{ u, k }] : []));
+  /** What word labels can't run into: the pause blocks and the missed-speech marks. */
   const obstacles = (box) => [...pausesFor(box), ...shownSpots(box).map(({ u }) => u)];
 
   function addSlot() {
@@ -238,19 +238,21 @@ export function createTimeline(root, o) {
       if (!mine.some((c) => c.s <= EPS)) layer.append(edgeHandle('s', 0, 'you', true));
       if (parts[i].duration && !mine.some((c) => c.e >= box.len - EPS)) layer.append(edgeHandle('e', box.len, 'you', true));
       // A pause all inside a cut is under its block: not drawn, not a Tab stop. (Index k stays the pause's own.)
-      // Unheard blocks the same way; a faint one too narrow to see isn't drawn either. Tab goes in time order.
-      const words = strip.level() === 'words';
+      // Missed-speech marks the same way. Tab goes in time order.
       lanes[i].replaceChildren(...[
         ...pausesOf(i).flatMap((p, k) => (pauseCut(p, box.id, cuts) ? [] : [{ s: p.s, n: pauseView(p, {
           left: p.s * pps, width: (p.e - p.s) * pps, index: k, selected: isPause(box.id, p),
         }) }])),
         ...shownSpots(box, cuts).map(({ u, k }) => ({ s: u.s, n: unheardView(u, {
-          left: u.s * pps, width: (u.e - u.s) * pps, index: k, selected: isUnheard(box.id, u), words, measure: measureLabel,
+          left: u.s * pps, width: (u.e - u.s) * pps, index: k, selected: isUnheard(box.id, u),
         }) })),
       ].sort((a, b) => a.s - b.s).map((x) => x.n));
       const n = mine.length;
       f.setAttribute('aria-label', `Part ${i + 1}, ${parts[i].name}, ${clock(box.len)}, ${n} cut${n === 1 ? '' : 's'}`);
     });
+    lit = null; // the marks are new: light the one under the playhead again
+    const at = o.playhead();
+    if (boxes[at.i]) paintLit(at.i, at.t);
     paintNotes();
     if (nudge) refocus();
     else if (hadFocus && !content.contains(document.activeElement)) keepFocus();
@@ -355,11 +357,23 @@ export function createTimeline(root, o) {
     if (!b) return;
     const x = xAt(boxes, i, Math.min(t, b.len));
     head.style.transform = `translateX(${x.toFixed(2)}px)`;
+    paintLit(i, t);
     const v = x - root.scrollLeft, w = root.clientWidth;
     // In review the view holds still: the block is framed, and paging would make it look like a new start.
     if (playing && !framing && !reviewing && (v > 0.9 * w || v < 0)) root.scrollLeft = x - 0.1 * w;
   }
   let reviewing = false;
+
+  /** The missed-speech mark under the playhead says `missed` in accent, as a lit word does. Only a change touches DOM. */
+  let lit = null;
+  function paintLit(i, t) {
+    const k = spotsOf(i).findIndex((u) => u.strong && u.s <= t && t < u.e);
+    const n = k < 0 ? null : lanes[i]?.querySelector(`[data-unheard="${k}"]`) ?? null;
+    if (n === lit) return;
+    lit?.classList.replace(markTone(true), markTone(false));
+    n?.classList.replace(markTone(false), markTone(true));
+    lit = n;
+  }
 
   /** Bring a moment into view (centred) if it's off screen: a seek from the transcript, an undo. */
   function reveal(i, t) {
@@ -477,10 +491,10 @@ export function createTimeline(root, o) {
       const i = +pauseEl.closest('[data-lane]').dataset.lane;
       const p = pausesOf(i)[+pauseEl.dataset.pause];
       drag = { kind: 'press', x0: x, i, t0: p.s, pause: { part: boxes[i].id, s: p.s, e: p.e, pause: true } };
-    } else if (spotEl) { // selects the spot (⌫ cuts it, Return writes it in); the playhead goes to its start
+    } else if (spotEl) { // a click selects the mark and plays it from 1 s before; again toggles play (onListen)
       const i = +spotEl.closest('[data-lane]').dataset.lane;
       const u = spotsOf(i)[+spotEl.dataset.unheard];
-      drag = { kind: 'press', x0: x, i, t0: u.s, pause: { part: boxes[i].id, s: u.s, e: u.e, unheard: true } };
+      drag = { kind: 'press', x0: x, i, t0: u.s, pause: { part: boxes[i].id, s: u.s, e: u.e, unheard: true }, again: isUnheard(boxes[i].id, u) };
     } else if (edge) {
       drag = { kind: 'edge', ...edgeGesture(edge) };
       o.onDragStart();
@@ -520,6 +534,9 @@ export function createTimeline(root, o) {
       const r = g.d.end();
       r.changed ? o.onCommit(r.cuts, r.label) : o.onLive(null);
       o.onSeek(g.i, Math.max(0, r.join - 1)); // wait a second before the join, so Space plays it
+    } else if (g.kind === 'press' && !g.sel && g.pause?.unheard) {
+      setSelection(g.pause);
+      o.onListen?.(g.i, g.pause.s, g.again);
     } else if (g.kind === 'press' && !g.sel) {
       o.onSeek(g.i, g.at ?? g.t0);
       setSelection(g.pause ?? (g.cut ? { part: g.cut.part, s: g.cut.s, e: g.cut.e, cut: true } : null));
@@ -628,9 +645,9 @@ export function createTimeline(root, o) {
       if (p && !isPause(boxes[i].id, p)) setSelection({ part: boxes[i].id, s: p.s, e: p.e, pause: true });
       return;
     }
-    if (e.target.dataset?.unheard != null) { // Tab onto an unheard spot selects it: ⌫ cuts it, Return writes it in
+    if (e.target.dataset?.unheard != null) { // Tab onto a mark selects it, playhead at its start: ⌫ cuts, Return writes
       const i = +e.target.closest('[data-lane]').dataset.lane, u = spotsOf(i)[+e.target.dataset.unheard];
-      if (u && !isUnheard(boxes[i].id, u)) setSelection({ part: boxes[i].id, s: u.s, e: u.e, unheard: true });
+      if (u && !isUnheard(boxes[i].id, u)) { o.onSeek(i, u.s); setSelection({ part: boxes[i].id, s: u.s, e: u.e, unheard: true }); }
       return;
     }
     if (e.target.dataset?.cut == null) return;
