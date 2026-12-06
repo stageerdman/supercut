@@ -7,8 +7,9 @@
 //! - `BENCH_FORMATS` — `mp4,prores` (default both).
 //! - `BENCH_SOURCE` — a real recording to cut instead of the fake one (read only; must be long enough).
 //!
-//! The fake source: 1920×1080 at 30 fps, a moving test card with light camera grain, H.264 with a keyframe every
-//! 2 s (as OBS writes), AAC stereo. A 2-minute block is rendered once and looped (stream copy) to the length needed.
+//! The fake source: 1708×1106 at 30 fps like the user's OBS call recordings — a still screen (colour bars) with one
+//! moving, grainy 800×450 "face cam" tile — H.264 with a keyframe every 2 s (as OBS writes), AAC stereo. Calibrated
+//! so the export runs as fast as on a real recording (93 fps, ~19.5 min per hour on an M3, 2026-12-06). A 2-minute block is rendered once and looped (stream copy) to the length needed.
 //! Everything lands in `<repo>/.bench/` (git-ignored): the source, `spans.json` (the edit, for spikes to reuse) and
 //! `results.jsonl` (one line per run).
 
@@ -37,7 +38,11 @@ fn fake_source(ff: &Path, dir: &Path, seconds: f64) -> PathBuf {
     let block = dir.join("block.mp4");
     if !block.exists() {
         let t = BLOCK_SECONDS.to_string();
-        let video = format!("testsrc2=s=1920x1080:r=30:d={t},noise=alls=6:allf=t");
+        // A call recording: a mostly still screen (bars) with one moving, detailed tile (a face cam) on it.
+        let video = format!(
+            "smptehdbars=s=1708x1106:r=30:d={t}[bg];testsrc2=s=800x450:r=30:d={t},noise=alls=4:allf=t[cam];\
+             [bg][cam]overlay=x=880:y=620"
+        );
         let sound = format!("sine=frequency=220:duration={t}:sample_rate=48000,aformat=channel_layouts=stereo");
         ff_ok(ff, &[
             "-f", "lavfi", "-i", &video, "-f", "lavfi", "-i", &sound,
