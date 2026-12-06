@@ -9,7 +9,7 @@ pub mod target;
 
 use crate::error::AppError;
 use crate::log;
-use plan::{Format, Shape, Span};
+use plan::{Format, Picture, Shape, Span};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -65,7 +65,7 @@ impl Exports {
         let stopped = || self.cancels.load(Ordering::SeqCst) != at;
         check(job)?;
         std::fs::create_dir_all(work).map_err(|e| AppError::Export(format!("{}: {e}", work.display())))?;
-        let made = render(job, work, &stopped, progress);
+        let made = render(job, work, &stopped, progress, trace, job.format.pictures());
         let _ = std::fs::remove_dir_all(work);
         match &made {
             Ok(x) => log::info("export", trace, format!("{} spans, {} frames ({:.2} s) to {}", job.spans.len(), x.frames, x.seconds, x.file.display())),
@@ -92,14 +92,22 @@ fn check(job: &Job) -> Result<(), AppError> {
     Ok(())
 }
 
-fn render(job: &Job, work: &Path, stopped: &(dyn Fn() -> bool + Sync), progress: Progress) -> Result<Exported, AppError> {
+fn render(job: &Job, work: &Path, stopped: &(dyn Fn() -> bool + Sync), progress: Progress, trace: &str, pictures: &[Picture]) -> Result<Exported, AppError> {
     let shape = probe(job.ffmpeg, &job.spans[0].path)?;
+    let picture = pick_picture(job.ffmpeg, job.format, pictures);
+    log::info("export", trace, format!("{:?} picture: {}", job.format, picture.join(" ")));
     let total = plan::total_frames(job.spans, shape.rate);
     progress(0, total);
-    let segments = render_segments(job, work, shape, stopped, &|done| progress(done, total))?;
+    let segments = render_segments(job, work, shape, picture, stopped, &|done| progress(done, total))?;
     progress(total, total);
     join(job, work, shape, &segments, stopped)?;
     Ok(Exported { file: job.out.to_path_buf(), seconds: plan::seconds(total, shape.rate), frames: total })
+}
+
+/// The first of `pictures` this ffmpeg can encode on this Mac; the last one unchecked, as it always works.
+fn pick_picture(ffmpeg: &Path, format: Format, pictures: &[Picture]) -> Picture {
+    let (fallback, better) = pictures.split_last().expect("every format has a picture");
+    better.iter().copied().find(|x| crate::preview::encodes(ffmpeg, &plan::check_args(format, x))).unwrap_or(fallback)
 }
 
 /// The first part's frame and rate, from `ffmpeg -i` (which exits 1 when given no output: expected).
@@ -113,7 +121,7 @@ pub fn probe(ffmpeg: &Path, file: &Path) -> Result<Shape, AppError> {
 /// Every span's segment, several at once (each encoder uses a few cores itself, so half the cores' worth: 4 was
 /// the sweet spot in updates/2026-12-06 EXPORT SPEED - OPEN/wiki.md).
 /// The first failure stops the others; `done` is told the frames finished across all of them.
-fn render_segments(job: &Job, work: &Path, shape: Shape, stopped: &(dyn Fn() -> bool + Sync), done: &(dyn Fn(u64) + Sync)) -> Result<Vec<PathBuf>, AppError> {
+fn render_segments(job: &Job, work: &Path, shape: Shape, picture: Picture, stopped: &(dyn Fn() -> bool + Sync), done: &(dyn Fn(u64) + Sync)) -> Result<Vec<PathBuf>, AppError> {
     let files: Vec<PathBuf> = (0..job.spans.len()).map(|i| work.join(format!("{i}.{}", job.format.ext()))).collect();
     let workers = std::thread::available_parallelism().map_or(2, |n| n.get() / 2).clamp(1, 4);
     let (next, frames, failed) = (AtomicUsize::new(0), AtomicU64::new(0), AtomicBool::new(false));
@@ -126,7 +134,7 @@ fn render_segments(job: &Job, work: &Path, shape: Shape, stopped: &(dyn Fn() -> 
             last = last.max(n);
             done(frames.fetch_add(new, Ordering::SeqCst) + new);
         };
-        let args = plan::segment_args(span, shape, job.format, &files[k]);
+        let args = plan::segment_args(span, shape, job.format, picture, &files[k]);
         run::ffmpeg(job.ffmpeg, &args, &format!("part {} at {:.2} s", span.part, span.s), &stop, &mut seen)
     };
     let results: Vec<Result<(), AppError>> = std::thread::scope(|s| {

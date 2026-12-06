@@ -17,7 +17,7 @@ pub enum Format {
     /// H.264 at CRF 14 (x264 veryfast: 2.2x faster than slow, same look), AAC 320 kb/s: visually lossless, plays
     /// everywhere.
     Mp4,
-    /// ProRes 422 HQ, PCM 24-bit: for handing on to another editor.
+    /// ProRes 422 HQ (on the media engine where there is one), PCM 24-bit: for handing on to another editor.
     Prores,
 }
 
@@ -43,10 +43,15 @@ impl Format {
         }
     }
 
-    fn picture(self) -> &'static [&'static str] {
+    /// The ways to encode the picture, best first; the last one works with any ffmpeg, so it is the fallback.
+    /// ProRes on the Mac's media engine is 3.5x faster at the same look; a plain M1 has none.
+    pub fn pictures(self) -> &'static [Picture] {
         match self {
-            Self::Mp4 => &["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-profile:v", "high"],
-            Self::Prores => &["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0"],
+            Self::Mp4 => &[&["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-profile:v", "high"]],
+            Self::Prores => &[
+                &["-c:v", "prores_videotoolbox", "-profile:v", "hq"],
+                &["-c:v", "prores_ks", "-profile:v", "3", "-vendor", "apl0"],
+            ],
         }
     }
 
@@ -56,6 +61,16 @@ impl Format {
             Self::Prores => &["-c:a", "pcm_s24le"],
         }
     }
+}
+
+/// One way to encode the picture: ffmpeg's encoder arguments.
+pub type Picture = &'static [&'static str];
+
+/// A two-frame encode in the format's pixels: does `picture` work with this ffmpeg on this Mac?
+pub fn check_args(format: Format, picture: Picture) -> Vec<String> {
+    let mut encode = vec!["-pix_fmt", format.pixels()];
+    encode.extend_from_slice(picture);
+    crate::preview::plan::probe_args(&encode)
 }
 
 /// Does `out` carry the format's extension (any case)?
@@ -150,7 +165,7 @@ pub fn seconds(frames: u64, rate: Rate) -> f64 {
 
 /// One kept span, picture only, exactly its frames from its first one, fitted into the export's frame.
 /// Progress goes to stdout (`frame=N` lines, see `progress_frame`).
-pub fn segment_args(span: &Span, shape: Shape, format: Format, out: &Path) -> Vec<String> {
+pub fn segment_args(span: &Span, shape: Shape, format: Format, picture: Picture, out: &Path) -> Vec<String> {
     let Shape { width: w, height: h, rate } = shape;
     // A quarter frame early: an accurate seek keeps the frame at k/fps and drops k-1, whatever the float rounding.
     let seek = (first(span, rate) as f64 - 0.25).max(0.0) / rate.fps();
@@ -164,7 +179,7 @@ pub fn segment_args(span: &Span, shape: Shape, format: Format, out: &Path) -> Ve
     a.extend(["-nostats", "-progress", "pipe:1"].map(String::from));
     a.extend(["-ss".into(), format!("{seek:.6}"), "-i".into(), span.path.display().to_string(), "-an".into()]);
     a.extend(["-vf".into(), vf, "-frames:v".into(), frames(span, rate).to_string()]);
-    a.extend(format.picture().iter().map(|x| x.to_string()));
+    a.extend(picture.iter().map(|x| x.to_string()));
     a.extend(["-f".into(), format.muxer().into(), out.display().to_string()]);
     a
 }
@@ -246,20 +261,25 @@ mod tests {
     #[test]
     fn a_segment_seeks_a_quarter_frame_early_and_keeps_exactly_its_frames() {
         let a = span("/a.mov", 1.0, 2.0);
-        let s = segment_args(&a, shape30(), Format::Mp4, Path::new("/t/0.mp4")).join(" ");
+        let mp4 = Format::Mp4.pictures()[0];
+        let s = segment_args(&a, shape30(), Format::Mp4, mp4, Path::new("/t/0.mp4")).join(" ");
         assert!(s.contains("-progress pipe:1 -ss 0.991667 -i /a.mov -an"), "{s}");
         assert!(s.contains("-vf fps=30/1,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:"), "{s}");
         assert!(s.contains("format=yuv420p,") && s.contains("-frames:v 30 "), "{s}");
         assert!(s.ends_with("-c:v libx264 -preset veryfast -crf 14 -profile:v high -f mp4 /t/0.mp4"), "{s}");
-        let start = segment_args(&span("/a.mov", 0.0, 1.0), shape30(), Format::Mp4, Path::new("/t/0.mp4")).join(" ");
+        let start = segment_args(&span("/a.mov", 0.0, 1.0), shape30(), Format::Mp4, mp4, Path::new("/t/0.mp4")).join(" ");
         assert!(start.contains("-ss 0.000000 "), "{start}");
     }
 
     #[test]
     fn prores_is_422_hq_10_bit_in_a_mov_with_pcm_sound() {
         let a = span("/a.mov", 1.0, 2.0);
-        let s = segment_args(&a, shape30(), Format::Prores, Path::new("/t/0.mov")).join(" ");
+        let [hardware, fallback] = Format::Prores.pictures() else { panic!("ProRes has the media engine, then prores_ks") };
+        assert_eq!(hardware.join(" "), "-c:v prores_videotoolbox -profile:v hq");
+        let s = segment_args(&a, shape30(), Format::Prores, fallback, Path::new("/t/0.mov")).join(" ");
         assert!(s.contains("format=yuv422p10le,") && s.ends_with("-c:v prores_ks -profile:v 3 -vendor apl0 -f mov /t/0.mov"), "{s}");
+        let c = check_args(Format::Prores, hardware).join(" ");
+        assert!(c.ends_with("-frames:v 2 -pix_fmt yuv422p10le -c:v prores_videotoolbox -profile:v hq -f null -"), "checked in its own pixels: {c}");
         let j = join_args(Path::new("/t/l.txt"), &[a], Path::new("/t/g.txt"), Format::Prores, Path::new("/o.mov")).join(" ");
         assert!(j.ends_with("-c:v copy -c:a pcm_s24le -f mov /o.mov"), "{j}");
         assert!(fits(Path::new("/x/Talk.MOV"), Format::Prores) && !fits(Path::new("/x/Talk.mp4"), Format::Prores));

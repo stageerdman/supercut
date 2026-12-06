@@ -208,11 +208,11 @@ pub fn piece_args(piece: &Piece, size: (u32, u32), enc: Encoder, out: &Path) -> 
     a
 }
 
-/// A two-frame encode from nothing: does `enc` work with this ffmpeg on this Mac?
-pub fn probe_args(enc: Encoder) -> Vec<String> {
+/// A two-frame encode from nothing: do these encode settings work with this ffmpeg on this Mac?
+pub fn probe_args(encode: &[&str]) -> Vec<String> {
     let mut a: Vec<String> = QUIET.map(String::from).to_vec();
     a.extend(["-f", "lavfi", "-i", "color=c=gray:s=256x144:r=30", "-frames:v", "2"].map(String::from));
-    a.extend(enc.encode().iter().map(|x| x.to_string()));
+    a.extend(encode.iter().map(|x| x.to_string()));
     a.extend(["-f", "null", "-"].map(String::from));
     a
 }
@@ -360,7 +360,7 @@ mod tests {
         assert!(!hw.contains("-frames:v"), "it drops the last 512 samples of sound: {hw}");
         let sw = piece_args(p, (1280, 720), Encoder::Software, Path::new("/c/x.mov")).join(" ");
         assert!(!sw.contains("videotoolbox") && sw.contains("-c:v libx264 -preset veryfast -crf 26 -g 30 "), "{sw}");
-        assert!(probe_args(Encoder::Hardware).join(" ").contains("-c:v h264_videotoolbox"));
+        assert!(probe_args(Encoder::Hardware.encode()).join(" ").contains("-c:v h264_videotoolbox"));
     }
 
     #[test]

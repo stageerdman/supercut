@@ -71,10 +71,14 @@ pub fn clear(dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// Does `ffmpeg` run a probe (`plan::probe_args`) to success on this Mac?
+pub(crate) fn encodes(ffmpeg: &Path, probe: &[String]) -> bool {
+    jobs::output(Command::new(ffmpeg).args(probe)).is_ok_and(|o| o.status.success())
+}
+
 /// Hardware if `ffmpeg` can encode on VideoToolbox here, else Software.
 fn pick_encoder(ffmpeg: &Path) -> Encoder {
-    let works = jobs::output(Command::new(ffmpeg).args(plan::probe_args(Encoder::Hardware))).is_ok_and(|o| o.status.success());
-    if works {
+    if encodes(ffmpeg, &plan::probe_args(Encoder::Hardware.encode())) {
         Encoder::Hardware
     } else {
         Encoder::Software

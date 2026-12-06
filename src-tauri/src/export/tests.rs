@@ -52,6 +52,17 @@ fn decode(ff: &Path, file: &Path, dir: &Path, args: &[&str]) -> Vec<u8> {
     std::fs::read(raw).unwrap()
 }
 
+/// Each of `out`'s frames is the source frame `edit` kept there, none missing, none extra.
+fn assert_exactly_the_kept_frames(ff: &Path, out: &Path, dir: &Path) {
+    let picture = decode(ff, out, dir, &["-f", "rawvideo", "-pix_fmt", "gray"]);
+    let means: Vec<f64> = picture.chunks(SIDE * SIDE).map(|f| f.iter().map(|&b| b as f64).sum::<f64>() / f.len() as f64).collect();
+    let want = kept_frames();
+    assert_eq!(means.len(), want.len());
+    for (i, (got, src)) in means.iter().zip(&want).enumerate() {
+        assert!((got - 4.0 * *src as f64).abs() < 1.5, "output frame {i} should be source frame {src} (brightness {}), is {got:.1}", 4 * src);
+    }
+}
+
 fn run(ff: &Path, spans: &[Span], out: &Path, format: Format, work: &Path) -> Result<Exported, AppError> {
     Exports::default().run(&Job { ffmpeg: ff, spans, out, format }, work, &|_, _| {}, "test")
 }
@@ -87,14 +98,7 @@ fn the_export_keeps_exactly_the_kept_frames_with_sound_the_same_length_and_no_cl
     assert_eq!((seen.first(), seen.last()), (Some(&(0, 29)), Some(&(29, 29))), "{seen:?}");
     assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "progress never goes back: {seen:?}");
 
-    let picture = decode(&ff, &out, &d, &["-f", "rawvideo", "-pix_fmt", "gray"]);
-    let means: Vec<f64> = picture.chunks(SIDE * SIDE).map(|f| f.iter().map(|&b| b as f64).sum::<f64>() / f.len() as f64).collect();
-    let want = kept_frames();
-    assert_eq!(means.len(), want.len());
-    for (i, (got, src)) in means.iter().zip(&want).enumerate() {
-        assert!((got - 4.0 * *src as f64).abs() < 1.5, "output frame {i} should be source frame {src} (brightness {}), is {got:.1}", 4 * src);
-    }
-
+    assert_exactly_the_kept_frames(&ff, &out, &d);
     let sound: Vec<i16> = decode(&ff, &out, &d, &["-f", "s16le", "-ac", "1", "-ar", "48000"]).chunks(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
     let peak = sound.iter().map(|x| x.unsigned_abs()).max().unwrap() as f64;
     for join in [15, 20] {
@@ -106,17 +110,32 @@ fn the_export_keeps_exactly_the_kept_frames_with_sound_the_same_length_and_no_cl
 }
 
 #[test]
-fn prores_renders_a_mov_of_the_kept_length() {
+fn prores_renders_exactly_the_kept_frames_in_hq_whichever_encoder() {
     let Some(ff) = ffmpeg() else { return };
     let d = temp_dir("export-prores");
     let a = source(&ff, &d.join("src"));
-    let out = d.join("Talk.mov");
-    let x = run(&ff, &edit(&a), &out, Format::Prores, &d.join("work")).unwrap();
-    let (v, s) = lengths(&ff, &out);
-    assert!((v - x.seconds).abs() < 0.04 && (s - x.seconds).abs() < 0.04, "picture {v} s, sound {s} s, kept {} s", x.seconds);
-    let report = std::process::Command::new(&ff).arg("-hide_banner").arg("-i").arg(&out).output().unwrap();
-    let report = String::from_utf8_lossy(&report.stderr);
-    assert!(report.contains("Video: prores (HQ)") && report.contains("pcm_s24le"), "{report}");
+    for (k, picture) in Format::Prores.pictures().iter().enumerate() {
+        let out = d.join(format!("Talk{k}.mov"));
+        let job = Job { ffmpeg: &ff, spans: &edit(&a), out: &out, format: Format::Prores };
+        std::fs::create_dir_all(d.join("work")).unwrap();
+        let x = render(&job, &d.join("work"),&|| false, &|_, _| {}, "test", &[*picture]).unwrap();
+        let (v, s) = lengths(&ff, &out);
+        assert!((v - x.seconds).abs() < 0.04 && (s - x.seconds).abs() < 0.04, "{picture:?}: picture {v} s, sound {s} s, kept {} s", x.seconds);
+        let report = std::process::Command::new(&ff).arg("-hide_banner").arg("-i").arg(&out).output().unwrap();
+        let report = String::from_utf8_lossy(&report.stderr);
+        assert!(report.contains("Video: prores (HQ)") && report.contains("yuv422p10le") && report.contains("pcm_s24le"), "{picture:?}: {report}");
+        assert_exactly_the_kept_frames(&ff, &out, &d);
+    }
+}
+
+#[test]
+fn prores_uses_this_macs_media_engine_and_falls_back_to_prores_ks() {
+    let Some(ff) = ffmpeg() else { return };
+    let (best, fallback) = (Format::Prores.pictures()[0], Format::Prores.pictures()[1]);
+    assert_eq!(pick_picture(&ff, Format::Prores, Format::Prores.pictures()), best, "an M3 has ProRes hardware");
+    assert_eq!(pick_picture(Path::new("/nope/ffmpeg"), Format::Prores, Format::Prores.pictures()), fallback);
+    assert_eq!(pick_picture(&ff, Format::Prores, &[&["-c:v", "nope"], fallback]), fallback, "an encoder this ffmpeg lacks");
+    assert_eq!(pick_picture(&ff, Format::Mp4, Format::Mp4.pictures()), Format::Mp4.pictures()[0]);
 }
 
 /// Sign changes per second of `sound` (48 kHz mono): twice the tone's frequency.
