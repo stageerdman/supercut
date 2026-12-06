@@ -154,15 +154,26 @@ async function check(out, ref) {
   const decoded = await run(['-v', 'error', '-i', out, '-f', 'null', '-'], { quiet: false }).catch((e) => e.message);
   const count = await run(['-i', out, '-map', '0:v', '-c', 'copy', '-f', 'null', '-'], { quiet: false });
   const n = Number([...count.matchAll(/frame=\s*(\d+)/g)].pop()?.[1] || 0);
-  const graph = '[0:v]format=yuv420p,setpts=PTS-STARTPTS[d];[1:v]format=yuv420p,setpts=PTS-STARTPTS[r];[d][r]libvmaf=n_subsample=5:n_threads=8';
-  const v = await run(['-i', out, '-i', ref, '-lavfi', graph, '-f', 'null', '-'], { quiet: false });
+  // Pair frames by their number, not their time stamps: joined pieces carry their own timing, smart-cut pieces the source's.
+  // The mp4/mov joins and the mkv reference start one frame apart, so pair at the frame offset that matches best (by PSNR,
+  // the plain pixel error) and score VMAF there.
+  const pair = (skip) => `format=yuv420p${skip > 0 ? `,trim=start_frame=${skip}` : ''},setpts=N/(${FPS}*TB)`;
+  const graph = (off, metric) => `[0:v]${pair(off)}[d];[1:v]${pair(-off)}[r];[d][r]${metric}`;
+  let best = { psnr: -1 };
+  for (const off of [-1, 0, 1, 2]) {
+    const p = await run(['-i', out, '-i', ref, '-lavfi', graph(off, 'psnr'), '-f', 'null', '-'], { quiet: false });
+    const psnr = Number(p.match(/average:([\d.]+|inf)/)?.[1].replace('inf', '100'));
+    if (psnr > best.psnr) best = { off, psnr };
+  }
+  const v = await run(['-i', out, '-i', ref, '-lavfi', graph(best.off, 'libvmaf=n_subsample=5:n_threads=8'), '-f', 'null', '-'], { quiet: false });
   const vmaf = Number(v.match(/VMAF score: ([\d.]+)/)?.[1]);
-  return { vmaf, frames_out: n, decode_errors: decoded.trim().split('\n').filter(Boolean).length };
+  return { vmaf, psnr: best.psnr, offset: best.off, frames_out: n,decode_errors: decoded.trim().split('\n').filter(Boolean).length };
 }
 
 fs.mkdirSync(work, { recursive: true });
 const ref = await reference();
 console.log(`spike: ${spans.length} spans, ${total} frames (${(total / FPS).toFixed(0)} s), ${W}x${H}@${FPS}, ${os.cpus().length} cores`);
+if (process.argv.includes('--sanity')) console.log('reference vs itself:', await check(ref, ref));
 for (const name of only || Object.keys(VARIANTS)) {
   const r = await variant(name);
   const mb = fs.statSync(r.out).size / 1e6;
@@ -170,5 +181,5 @@ for (const name of only || Object.keys(VARIANTS)) {
   const fps = total / r.secs;
   const line = { at: Date.now(), name, minutes, frames: total, secs: +r.secs.toFixed(2), fps: +fps.toFixed(1), hour_min: +(108000 / fps / 60).toFixed(1), mbps: +(mb * 8 / (total / FPS)).toFixed(2), copied_pct: +(100 * r.copied / total).toFixed(0), ...q };
   fs.appendFileSync(path.join(bench, 'spike.jsonl'), JSON.stringify(line) + '\n');
-  console.log(`${name.padEnd(24)} ${r.secs.toFixed(1).padStart(6)} s  ${fps.toFixed(0).padStart(4)} fps  1 h → ${line.hour_min.toString().padStart(5)} min  ${line.mbps} Mb/s  VMAF ${q.vmaf}  frames ${q.frames_out}/${total}  errors ${q.decode_errors}${r.copied ? `  copied ${line.copied_pct}%` : ''}`);
+  console.log(`${name.padEnd(24)} ${r.secs.toFixed(1).padStart(6)} s  ${fps.toFixed(0).padStart(4)} fps  1 h → ${line.hour_min.toString().padStart(5)} min  ${line.mbps} Mb/s  VMAF ${q.vmaf?.toFixed(1)}  PSNR ${q.psnr?.toFixed(1)} (offset ${q.offset})  frames ${q.frames_out}/${total}  errors ${q.decode_errors}${r.copied ? `  copied ${line.copied_pct}%` : ''}`);
 }
