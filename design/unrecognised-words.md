@@ -1,6 +1,8 @@
 # Unrecognised words: one mark for "you said something here we didn't catch"
 
-Author: Jony · 2026-12-06 · Status: v3 mark spec, for Eraser to cut. Plan:
+Author: Jony · 2026-12-06 · Status: v3 mark spec, **approved by Eraser** with the right-click `Play` item cut and
+the hover trimmed (both applied below). Eraser could only read files, so `design/unrecognised-words-cuts.md` is
+still to be written from this file. Plan:
 `updates/2026-12-06 DETECT UNRECOGNISED WORDS - OPEN/update v3.md`.
 Input: only Columbo's handoff in `design/unrecognised-words-research.md`. Checked against `design/user-model.md`:
 goal 2 (trust every cut: speech must never look like silence, junk must never look like speech), goal 1 (done
@@ -80,18 +82,18 @@ No new gestures except one: a click plays.
 
 | You | It does |
 |---|---|
-| **Click** (transcript or strip) | Selects it, moves the playhead to **1 s before** its start, and **plays**. Already playing: jumps there and keeps playing. You hear it in context. |
+| **Click** (transcript or strip) | Selects it, moves the playhead to **1 s before** its start, and **plays**. Already playing elsewhere: jumps there and keeps playing. The selection stays exactly on the mark (only the playhead takes the pre-roll). A click on the mark that's already selected toggles play/pause, like Space (no restart). |
 | Tab / ← → | Selects it, playhead to its start; **does not** play (moving through would be noisy). |
 | **Space** on a selected or focused mark | Plays / pauses, as everywhere. (Today Space is swallowed on `[role=button]`: marks must be excepted.) |
 | **⌫** | Cuts it with the word rule; status "Cut missed speech". Undo ⌘Z. Cut again ⌫ restores, as words. |
 | Return, double-click, or typing a letter | Opens the write field in its place, **empty** (or holding that letter). Return writes the words in (`writeWords`, as today); Esc closes. The mark vanishes, the words take its time; ⌘Z brings the mark back. |
-| Right-click | `Play` · `Write What's Said… ↩` · `Cut ⌫` |
+| Right-click | `Write What's Said… ↩` · `Cut ⌫` (unchanged; no `Play` item: click already plays) |
 | Nothing | It stays in the video; costs nothing. |
 
 ## Hover text (`title`)
 Shown after the system delay, one line, the same in both places:
 
-- Rest: **`Missed speech — we didn't catch what was said here. Click to play it, ⌫ to cut it, or type what was said.`**
+- Rest: **`Missed speech. Click to play it, ⌫ to cut it, or type what was said.`**
 - Cut: **`Cut · Missed speech — ⌫ brings it back`**; a Magic cut: **`Magic Cut: {reason} · Missed speech — ⌫ brings it back`**.
 
 ## Spoken name (`aria-label`), `role="button"`
@@ -145,5 +147,4 @@ Shown after the system delay, one line, the same in both places:
 - `src/ui/strip-view.js`: `unheardView` new look; `unheardText` → `missed` or nothing; drop faint widths
   (`FAINT_MIN`), `GUESS_PAD`, `DOTS_W`; use the shared title and label.
 - `src/ui/timeline.js`: show only strong spots; click plays from 1 s before.
-- `src/ui/context-menu.js`: add `Play` first for marks.
 - `src/main.js`: Space plays/pauses on a focused mark.
