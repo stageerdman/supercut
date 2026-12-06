@@ -15,3 +15,8 @@
 - **Paging needs one flag, not geometry.** `timeline.reviewing` (set by the control on start / leave) is the whole fix
   for the jump; framing happens only on a new block, or when the block left the view.
 - **600 pt/s** (a frame is 20 pt) needed no new tick step: `tickStep` already lands ≥ 64 pt.
+
+## Released (2026-12-06)
+- Shipped in **0.1.18** (`npm run release -- 0.1.18`), live at https://magiccut.erdman.xyz; DMG in
+  `dist/MagicCut_0.1.18.dmg`. `check-shared-dmg.js 0.1.18 --older dist/older/MagicCut_0.1.17.dmg` (in the CHECK FOR
+  UPDATES update) proves the live 0.1.17 build finds 0.1.18 through Settings' check and installs it.

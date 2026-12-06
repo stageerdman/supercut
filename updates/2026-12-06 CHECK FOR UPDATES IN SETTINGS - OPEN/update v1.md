@@ -50,6 +50,9 @@ the toolbar pill and the section share one state, so a download started in eithe
   `dist/FIRST-OPEN.txt` (the release now does this itself). `check-shared-dmg.js 0.1.17` (this folder) PASS: the live
   DMG matches the local one byte for byte, the app copied from it into a clean folder passes codesign, reads 0.1.17,
   stays open with its window, and its `--check-for-updates` reaches the live feed and prints `null` (up to date).
+- [x] Older install, live (2026-12-06, release 0.1.18): `check-shared-dmg.js` takes `--older <dmg>`. The site's
+  0.1.17 `MagicCut.dmg`, saved before releasing, installed clean, ran Settings' check against the live feed, found
+  0.1.18 and installed it in place (Info.plist then reads 0.1.18).
 
 ## Decisions
 - The background download at launch stays (Pixel's call in the DMG update). The manual check only reports; if the
