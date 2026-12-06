@@ -1,0 +1,9 @@
+{
+  "name": "unrecognised-words-spike",
+  "private": true,
+  "description": "Throwaway spike: detect speech Parakeet gave no word for (VAD vs words, re-hearing, decoder blank probability).",
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "onnxruntime-node": "^1.20.0"
+  }
+}
