@@ -42,6 +42,7 @@ import { createHomeView } from './ui/home-view.js';
 import { reopenedText } from './ui/home.js';
 import { toDoc, fromDoc, lengthOfEdit, coverOf } from './ui/project-doc.js';
 import { createUpdatePill } from './ui/update.js';
+import { createUpdater } from './ui/updater.js';
 import { createExport, exportSpans } from './ui/export.js';
 import { runner } from './ai.js';
 
@@ -1032,14 +1033,15 @@ function renderTime() {
 }
 
 // Update available (design/update-prompt.md): one quiet check per launch, 3 s after Home, so it never competes with it.
-const updatePill = createUpdatePill(
+const updater = createUpdater({
+  invoke, listen,
+  storage: window.sessionStorage,
+  beforeRestart: async () => { if (project) { await leaveProject(); await invoke('close_project').catch(() => {}); } },
+  onError: (message, retry) => showBanner(message, { label: 'Try again', run: () => { hideBanner(); retry(); } }),
+});
+createUpdatePill(
   { button: $('update'), glyph: $('update-glyph'), label: $('update-label'), notes: $('update-notes'), track: $('update-track'), bar: $('update-bar') },
-  {
-    invoke, listen,
-    storage: window.sessionStorage,
-    beforeRestart: async () => { if (project) { await leaveProject(); await invoke('close_project').catch(() => {}); } },
-    onError: (message, retry) => showBanner(message, { label: 'Try again', run: () => { hideBanner(); retry(); } }),
-  },
+  updater,
 );
 
-showHome().then(() => setTimeout(() => updatePill.check(), 3000));
+showHome().then(() => setTimeout(() => updater.check(), 3000));

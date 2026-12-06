@@ -1,13 +1,9 @@
 // The "Update available" pill in the toolbar (design/update-prompt.md). Hidden unless there is a new version; one
 // click downloads it in the background, the next saves and restarts. Never a dialog, never in the way.
-// Talks to Rust's updater (update_check / update_install + update://progress / update_restart).
-// Tested in test/update.test.mjs.
+// Paints the shared updater state (updater.js). Tested in test/update.test.mjs.
 
-const KEY = 'update.installing'; // a download this app run started (survives the page reload on going Home)
-
-/** Pure: what the pill shows for a state. null = hidden.
- * @param {{phase: 'none'|'available'|'downloading'|'ready'|'restarting', update?: {version:string, notes:string},
- *          downloaded?: number, total?: number|null}} s
+/** Pure: what the pill shows for a state. null = hidden (also while Settings checks).
+ * @param {{phase: string, update?: {version:string, notes:string}, downloaded?: number, total?: number|null}} s
  * @returns {null | {glyph: string, label: string, notes: string, pct: number|null, busy: boolean, title: string}} */
 export function updateView(s) {
   const u = s.update;
@@ -33,16 +29,12 @@ export function updateView(s) {
 }
 
 /**
- * The live pill.
+ * The live pill: one view of the shared updater (updater.js).
  * @param {{button: HTMLElement, glyph: HTMLElement, label: HTMLElement, notes: HTMLElement, track: HTMLElement, bar: HTMLElement}} els
- * @param {{invoke: Function, listen: Function, storage?: Storage, beforeRestart?: () => Promise<any>,
- *          onError?: (message: string, retry: () => void) => void}} o
+ * @param {ReturnType<import('./updater.js').createUpdater>} updater
  */
-export function createUpdatePill(els, { invoke, listen, storage, beforeRestart = async () => {}, onError = () => {} }) {
-  let s = { phase: 'none', update: null, downloaded: 0, total: null };
-  const set = (next) => { s = { ...s, ...next }; paint(); };
-
-  function paint() {
+export function createUpdatePill(els, updater) {
+  function paint(s) {
     const v = updateView(s);
     els.button.classList.toggle('hidden', !v);
     els.button.classList.toggle('flex', !!v);
@@ -59,56 +51,9 @@ export function createUpdatePill(els, { invoke, listen, storage, beforeRestart =
     els.button.setAttribute('aria-disabled', String(v.busy));
   }
 
-  const remember = (on) => {
-    try { on ? storage?.setItem(KEY, s.update.version) : storage?.removeItem(KEY); } catch {}
-  };
-
-  async function install() {
-    if (s.phase !== 'available') return; // one download at a time (a second click while it runs does nothing)
-    set({ phase: 'downloading', downloaded: 0, total: null });
-    remember(true);
-    try {
-      await invoke('update_install');
-      set({ phase: 'ready' });
-    } catch (e) {
-      remember(false);
-      set({ phase: 'available' });
-      onError(String(e), install);
-    }
-  }
-
-  async function restart() {
-    set({ phase: 'restarting' });
-    remember(false);
-    try {
-      await beforeRestart();
-      await invoke('update_restart');
-    } catch (e) {
-      set({ phase: 'ready' });
-      onError(String(e), restart);
-    }
-  }
-
   els.button.onclick = () => {
-    if (s.phase === 'available') install();
-    else if (s.phase === 'ready') restart();
+    if (updater.state.phase === 'available') updater.install();
+    else if (updater.state.phase === 'ready') updater.restart();
   };
-
-  listen('update://progress', ({ payload }) => {
-    if (s.phase !== 'downloading') return;
-    set({ downloaded: payload?.downloaded ?? 0, total: payload?.total ?? null });
-  });
-
-  return {
-    /** Ask Rust once; show the pill only if there is something new. A download started before a reload is joined. */
-    async check() {
-      const update = await invoke('update_check').catch(() => null);
-      if (!update?.version) return remember(false), set({ phase: 'none', update: null });
-      set({ phase: 'available', update });
-      let started = null;
-      try { started = storage?.getItem(KEY); } catch {}
-      if (started === update.version) install();
-    },
-    get state() { return s; },
-  };
+  updater.subscribe(paint);
 }
