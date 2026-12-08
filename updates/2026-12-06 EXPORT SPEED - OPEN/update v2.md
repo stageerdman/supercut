@@ -99,3 +99,7 @@ runs drifted up during the series (75 → 99 s), which is the usual noise from o
 
 - Phases 1–4 done. Export: MP4 19.5 → 6.9 min per hour, ProRes 37.8 → 9.9 min per hour, picture visibly the
   same, cuts frame-exact.
+- 2026-12-08: Released **0.1.21** (`npm run release -- 0.1.21`), live at https://magiccut.erdman.xyz; DMG in
+  `dist/MagicCut_0.1.21.dmg`. 565 UI + 328 Rust tests green first. The 0.1.20 DMG was rebuilt from its release
+  commit (6d61e1b, `npm run dmg`) for `check-shared-dmg.js 0.1.21 --older …/MagicCut_0.1.20.dmg`: PASS, a clean
+  0.1.21 opens and sees the feed; 0.1.20 finds 0.1.21 through Settings' check and installs it.
