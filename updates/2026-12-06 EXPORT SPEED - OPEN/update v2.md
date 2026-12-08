@@ -61,6 +61,31 @@ with the same VMAF pairing as v1, against a lossless render of the same frames):
 MP4 drops 0.4 VMAF (well under the ~2 points the eye can notice); ProRes is at least as good as before. Every frame
 is in place in all four. The real engine also exported the same edit in 8.2 min/h (MP4) and 8.8 min/h (ProRes).
 
+**Independent re-measure** (Elon Engineer, same `npm run bench:export`, same fake source and edit, 3 runs per
+format, separate checkout):
+
+| Format | v1 baseline (per hour) | Re-measure (per hour) | Runs (s) | Gain |
+|---|---|---|---|---|
+| MP4 | 19.5 min | **8.6 min** | 74.9 / 83.3 / 99.0 | 2.3× (56% less time) |
+| ProRes | 37.8 min | **9.7 min** | 92.3 / 101.7 / 97.1 | 3.9× (74% less time) |
+
+Across both re-benches (6 runs each): MP4 **7.7 min/h (2.5×, −60%)**, ProRes **9.8 min/h (3.9×, −74%)**. The MP4
+runs drifted up during the series (75 → 99 s), which is the usual noise from other work on the Mac.
+
+`verify.mjs` (this folder) checked the bench's own outputs against the source:
+
+- Both files have 18003 frames, which is what the edit keeps. Picture is 600.0 s and sound 600.1 s. Full decode shows
+  0 errors. Sound level matches the source (−24.1 dB both).
+- Every piece starts on the right source frame (98/98, both formats). **But every piece's last frame is one early.**
+  Decoding in order shows why: each piece repeats its first frame and drops its last one, so there is a one-frame
+  freeze at each cut. The cause is that the fake source's frames sit 0.63 frame off the grid (frame n at
+  n/30 + 0.021 s, from the concat in `fake_source`). The segment's `-ss` then leaves its first frame about 0.9 frame
+  late, and `fps=` fills slot 0 with a copy. This is not new: the seek and filter are unchanged by this speed work.
+- **Real recordings are not affected.** Five Meetings recordings all have their first frame at exactly 0 (frame n
+  at n/30), the case the engine tests prove frame-exact. A file imported from elsewhere with an off-grid start
+  (some phone or concatenated videos) would get the one-frame freeze. A likely fix is `setpts=PTS-STARTPTS` before
+  `fps=` in `segment_args`, with an engine test on an off-grid source. This is left as a follow-up.
+
 **Tests:** `npm test` passes: UI 565 pass / 0 fail, Rust 328 pass / 0 fail (5 ignored: the live benches).
 
 ## Decisions
