@@ -118,7 +118,7 @@ fn prores_renders_exactly_the_kept_frames_in_hq_whichever_encoder() {
         let out = d.join(format!("Talk{k}.mov"));
         let job = Job { ffmpeg: &ff, spans: &edit(&a), out: &out, format: Format::Prores };
         std::fs::create_dir_all(d.join("work")).unwrap();
-        let x = render(&job, &d.join("work"),&|| false, &|_, _| {}, "test", &[*picture]).unwrap();
+        let x = render(&job, &d.join("work"), &|| false, &|_, _| {}, "test", &[*picture]).unwrap();
         let (v, s) = lengths(&ff, &out);
         assert!((v - x.seconds).abs() < 0.04 && (s - x.seconds).abs() < 0.04, "{picture:?}: picture {v} s, sound {s} s, kept {} s", x.seconds);
         let report = std::process::Command::new(&ff).arg("-hide_banner").arg("-i").arg(&out).output().unwrap();

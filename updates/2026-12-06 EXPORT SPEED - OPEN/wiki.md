@@ -42,6 +42,12 @@ VideoToolbox H.264 q65 8.0 / 10.1 / 8.1 → **8.7**; prores_videotoolbox 12.9 / 
 The spike is picture only, so its absolute times are below the engine's (19.5 / 37.8 min); use the ratios
 (MP4 ×2.2, ProRes ×3.5) to predict the engine: ~9 min and ~11 min per hour.
 
+## Measured after the build (v2, engine)
+
+`npm run bench:export`, same 10-min edit as the baseline, 3 runs: MP4 **6.9 min/h** (was 19.5), ProRes **9.9 min/h**
+(was 37.8). On a real meeting recording (2-min edit): VMAF x264 slow 97.1 → veryfast 96.7; prores_ks 97.5 →
+prores_videotoolbox 97.7; 3598/3598 frames, 0 decode errors in all. The engine gains beat the spike's ratios.
+
 ## Lessons
 
 - **Encoder preset is the biggest cheap lever.** For screen recordings x264 `slow` buys nothing over `veryfast` at

@@ -10,25 +10,25 @@ v1 (this folder) measured the baseline and ran the spike; this v2 is the build. 
 
 1. **Baseline + spike** — DONE (v1). `npm run bench:export`, `spike.mjs`, numbers in v1 and `wiki.md`.
 
-2. **MP4: x264 `slow` → `veryfast`, CRF 14 kept** — NEXT.
+2. **MP4: x264 `slow` → `veryfast`, CRF 14 kept** — DONE (6a9b87f).
    - Change: `Format::pictures` in `src-tauri/src/export/plan.rs`.
    - Tests: the plan test pins the MP4 settings (`-preset veryfast -crf 14 -profile:v high`); the engine test
      `the_export_keeps_exactly_the_kept_frames_…` still checks every output frame is the right source frame, the
      sound the same length, no click at a join.
 
-3. **ProRes: hardware encoder with a CPU fallback** — TODO.
+3. **ProRes: hardware encoder with a CPU fallback** — DONE (6edd008).
    - Change: each format lists its picture settings best first (ProRes: `prores_videotoolbox -profile:v hq`, then
      today's `prores_ks`). The export probes once per run with a 2-frame encode in the export's pixel format and uses
      the first that works; the last is the CPU encoder and is never probed. One export never mixes two encoders (the
      join copies the picture). The choice is logged with the export's trace.
    - Reuse: the preview's probe (`preview::plan::probe_args`, now taking the settings) and a shared
      `preview::encodes` check.
-   - Tests: the plan test pins the order and settings; `the_first_picture_that_works_here_is_used…` checks this
+   - Tests: the plan test pins the order and settings; `prores_uses_this_macs_media_engine_and_falls_back_to_prores_ks` checks this
      Mac picks the hardware ProRes, a broken ffmpeg falls back to the CPU encoder, and an unknown encoder in the
      list is skipped; the ProRes engine test now checks frame-exactness too (every output frame = the right source
      frame), plus `prores (HQ)` and PCM 24-bit in the file.
 
-4. **Verify on real footage and re-bench** — TODO.
+4. **Verify on real footage and re-bench** — DONE (results below).
    - A real recording cut with the new and old settings, compared with VMAF (same tool and pairing as the spike).
    - `npm run bench:export` again, compared with the v1 baseline.
    - Tests: the full `npm test` suite.
@@ -39,7 +39,29 @@ v1 (this folder) measured the baseline and ran the spike; this v2 is the build. 
 
 ## Results
 
-See "Status" below; filled in as phase 4 runs.
+**Engine, `npm run bench:export`** (the v1 edit: 10 min kept, 98 spans, 3 runs per format, M3 8 cores):
+
+| Format | v1 baseline (per hour) | Now (per hour) | Runs (s) | Gain |
+|---|---|---|---|---|
+| MP4 (x264 veryfast) | 19.5 min | **6.9 min** | 70.5 / 68.2 / 68.7 | 2.8× |
+| ProRes (prores_videotoolbox HQ) | 37.8 min | **9.9 min** | 80.2 / 111.1 / 105.7 | 3.8× |
+
+Both beat the expected ~9 / ~11 min. ProRes runs vary more (the media engine and the disk: 6.4 GB per run).
+
+**Real footage** (a 15-min meeting recording, 1708×1106 @ 30 fps, cut to a 2-min edit of 25 spans; `spike.mjs`
+with the same VMAF pairing as v1, against a lossless render of the same frames):
+
+| Settings | VMAF | PSNR | Frames | Decode errors |
+|---|---|---|---|---|
+| x264 slow CRF 14 (old MP4) | 97.1 | 54.7 | 3598/3598 | 0 |
+| **x264 veryfast CRF 14 (new MP4)** | 96.7 | 53.0 | 3598/3598 | 0 |
+| prores_ks HQ (old ProRes) | 97.5 | 56.0 | 3598/3598 | 0 |
+| **prores_videotoolbox HQ (new ProRes)** | 97.7 | 63.7 | 3598/3598 | 0 |
+
+MP4 drops 0.4 VMAF (well under the ~2 points the eye can notice); ProRes is at least as good as before. Every frame
+is in place in all four. The real engine also exported the same edit in 8.2 min/h (MP4) and 8.8 min/h (ProRes).
+
+**Tests:** `npm test` passes: UI 565 pass / 0 fail, Rust 328 pass / 0 fail (5 ignored: the live benches).
 
 ## Decisions
 
@@ -50,4 +72,5 @@ See "Status" below; filled in as phase 4 runs.
 
 ## Status
 
-- Roadmap written; phase 2 next.
+- Phases 1–4 done. Export: MP4 19.5 → 6.9 min per hour, ProRes 37.8 → 9.9 min per hour, picture visibly the
+  same, cuts frame-exact.
